@@ -1,0 +1,39 @@
+*.iml
+.gradle
+/local.properties
+/.idea/caches
+/.idea/libraries
+/.idea/modules.xml
+/.idea/workspace.xml
+/.idea/navEditor.xml
+/.idea/assetWizardSettings.xml
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx
+
+# IDE and machine-specific state
+/.idea/
+/.kotlin/
+**/build/
+**/.externalNativeBuild/
+**/.cxx/
+*.hprof
+*.log
+
+# Signing credentials and local service configuration
+*.jks
+*.keystore
+keystore.properties
+secrets.properties
+.env
+.env.*
+google-services.json
+*service-account*.json
+*serviceAccount*.json
+
+# Generated install packages
+*.apk
+*.aab
+local.properties

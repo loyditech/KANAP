@@ -1,0 +1,677 @@
+package com.example.kanap
+
+import android.content.Intent
+import android.provider.Settings
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.kanap.ui.theme.*
+
+import android.app.TimePickerDialog
+import java.util.Calendar
+import java.util.TimeZone
+import kotlinx.coroutines.delay
+import androidx.core.content.edit
+
+
+/** Overrides keep previews and UI tests independent of preferences and the wall clock. */
+@Composable
+fun KanapApp(startWithOnboarding: Boolean? = null, clockMinutes: Int? = null) {
+    val context = LocalContext.current
+    val preferences = remember(context) { context.getSharedPreferences("kanap_local", 0) }
+    var screen by rememberSaveable { mutableStateOf(
+        if (startWithOnboarding ?: !preferences.getBoolean("intro_seen", false)) "intro" else "home") }
+    var budgetText by rememberSaveable { mutableStateOf("100") }
+    var activeBudget by rememberSaveable { mutableLongStateOf(10000L) }
+    var hasError by rememberSaveable { mutableStateOf(false) }
+    var areaId by rememberSaveable { mutableStateOf("campus") }
+    var draftAreaId by rememberSaveable { mutableStateOf("campus") }
+    var duration by rememberSaveable { mutableIntStateOf(30) } // 0 = Any, -1 = deadline
+    var deadline by rememberSaveable { mutableIntStateOf(13 * 60) }
+    var activeDuration by rememberSaveable { mutableIntStateOf(30) }
+    var activeDeadline by rememberSaveable { mutableIntStateOf(13 * 60) }
+    var sortName by rememberSaveable { mutableStateOf(MealSort.CHEAPEST.name) }
+    var openNow by rememberSaveable { mutableStateOf(true) }
+    var withinFive by rememberSaveable { mutableStateOf(false) }
+    var showTimeSheet by rememberSaveable { mutableStateOf(false) }
+    var selectedMealId by rememberSaveable { mutableStateOf<String?>(null) }
+    var now by remember { mutableIntStateOf(clockMinutes ?: manilaMinute()) }
+    LaunchedEffect(clockMinutes) {
+        if (clockMinutes != null) now = clockMinutes else while (true) {
+            now = manilaMinute()
+            delay(30_000)
+        }
+    }
+    val focus = LocalFocusManager.current
+    val area = searchAreas.first { it.id == areaId }
+    val sort = MealSort.valueOf(sortName)
+    val available = when (activeDuration) {
+        0 -> null
+        -1 -> minutesUntilDeadline(now, activeDeadline).takeIf { it <= 240 } ?: 0
+        else -> activeDuration
+    }
+    val meals = searchMeals(sampleMeals, activeBudget, areaId, sort, now, available, openNow, withinFive)
+    fun completeIntro() {
+        preferences.edit { putBoolean("intro_seen", true) }
+        screen = "home"
+    }
+    fun search() {
+        val parsed = parseBudget(budgetText)
+        hasError = parsed == null
+        if (parsed != null) {
+            activeBudget = parsed
+            activeDuration = duration
+            activeDeadline = deadline
+            focus.clearFocus()
+            screen = "results"
+        }
+    }
+    BackHandler(screen != "home" && !showTimeSheet && selectedMealId == null) { screen = "home" }
+    when (screen) {
+        "intro" -> HowItWorks(::completeIntro)
+        "home" -> BudgetHome(budgetText, hasError, area, duration, deadline,
+            { budgetText = it; hasError = false }, ::search,
+            { draftAreaId = areaId; focus.clearFocus(); screen = "area" },
+            { duration = it }, { focus.clearFocus(); showTimeSheet = true })
+        "area" -> AreaChooser(draftAreaId, { draftAreaId = it }, { screen = "home" },
+            { areaId = draftAreaId; screen = "home" })
+        else -> MealResults(activeBudget, area, meals, sort, available, now, openNow, withinFive,
+            { sortName = it.name }, { openNow = !openNow }, { withinFive = !withinFive },
+            { screen = "home" }, { selectedMealId = it.id },
+            { budgetText = "50"; activeBudget = 5000 },
+            { activeDuration = 0; duration = 0; openNow = false; withinFive = false })
+    }
+    if (showTimeSheet) CustomTimeSheet(duration, deadline, now,
+        onDismiss = { showTimeSheet = false },
+        onConfirm = { minutes, backBy -> duration = minutes; deadline = backBy; showTimeSheet = false })
+    selectedMealId?.let { id -> sampleMeals.find { it.id == id }?.let { meal ->
+        MealDetails(meal, areaId, now, available) { selectedMealId = null }
+    } }
+}
+
+private fun manilaMinute(): Int = Calendar.getInstance(TimeZone.getTimeZone("Asia/Manila")).let {
+    it.get(Calendar.HOUR_OF_DAY) * 60 + it.get(Calendar.MINUTE)
+}
+
+@Composable
+private fun Page(
+    header: @Composable () -> Unit,
+    footer: @Composable ColumnScope.() -> Unit = {},
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Scaffold(modifier = Modifier.fillMaxSize().imePadding(), containerColor = KanapCream) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 18.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            header()
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), content = footer)
+        }
+    }
+}
+
+@Composable
+private fun HowItWorks(onContinue: () -> Unit) {
+    Page(header = {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = onContinue, modifier = Modifier.testTag("skip_intro")) { Text(stringResource(R.string.skip)) }
+        }
+    }, footer = {
+        Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(20.dp, 6.dp).background(KanapOrange, CircleShape))
+            repeat(2) { Spacer(Modifier.width(5.dp)); Box(Modifier.size(6.dp).background(KanapBorder, CircleShape)) }
+        }
+        PrimaryAction(stringResource(R.string.get_started), onContinue, "get_started")
+    }) {
+        Text(stringResource(R.string.intro_title), fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.intro_description), color = KanapMuted, fontSize = 14.sp, lineHeight = 21.sp)
+        val titles = listOf(R.string.intro_step_one, R.string.intro_step_two, R.string.intro_step_three)
+        val descriptions = listOf(R.string.intro_body_one, R.string.intro_body_two, R.string.intro_body_three)
+        listOf("budget", "list", "pin").forEachIndexed { index, icon ->
+            Surface(color = Color.White, shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, KanapBorder)) {
+                Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(44.dp).background(KanapPeach, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                        AppIcon(icon, KanapOrange, Modifier.size(24.dp))
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(stringResource(R.string.step_number, index + 1), color = KanapOrange, fontSize = 11.sp)
+                        Text(stringResource(titles[index]), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(descriptions[index]), fontSize = 12.sp, lineHeight = 18.sp, color = KanapMuted)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StepLabel(number: Int, label: String, optional: Boolean = false) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.size(22.dp).background(KanapOrange, CircleShape), contentAlignment = Alignment.Center) {
+            Text(number.toString(), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        }
+        Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        if (optional) Text(stringResource(R.string.optional), fontSize = 11.sp, color = KanapMuted)
+    }
+}
+
+@Composable
+private fun Choice(label: String, chosen: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(onClick = onClick, shape = RoundedCornerShape(24.dp),
+        color = if (chosen) KanapOrange else Color.White, contentColor = if (chosen) Color.White else KanapInk,
+        border = if (chosen) null else BorderStroke(1.dp, KanapBorder),
+        modifier = modifier.heightIn(min = 48.dp).semantics { selected = chosen; role = Role.RadioButton }) {
+        Box(Modifier.padding(horizontal = 8.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
+            Text(label, fontSize = 12.sp, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+@Composable
+private fun BudgetHome(
+    budgetText: String, hasError: Boolean, area: SearchArea, duration: Int, deadline: Int,
+    onBudgetChange: (String) -> Unit, onSearch: () -> Unit, onChangeArea: () -> Unit,
+    onDuration: (Int) -> Unit, onCustomTime: () -> Unit,
+) {
+    val parsed = parseBudget(budgetText)
+    val errorLabel = stringResource(R.string.budget_error)
+    val budgetLabel = stringResource(R.string.budget_accessibility)
+    Page(header = {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.size(34.dp).background(KanapOrange, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+                AppIcon("bowl", Color.White, Modifier.size(24.dp))
+            }
+            Text(stringResource(R.string.app_name), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        }
+    }, footer = {
+        Text(stringResource(R.string.price_notice), color = KanapMuted, fontSize = 11.sp, lineHeight = 15.sp,
+            textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        PrimaryAction(if (parsed == null) stringResource(R.string.show_meals_default) else
+            stringResource(R.string.show_meals, pesos(parsed)), onSearch, "search_button")
+    }) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(stringResource(R.string.home_title), fontWeight = FontWeight.Bold, fontSize = 25.sp, lineHeight = 30.sp)
+            Text(stringResource(R.string.home_description), color = KanapMuted, fontSize = 13.sp, lineHeight = 19.sp)
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            StepLabel(1, stringResource(R.string.budget_step))
+            Surface(color = Color.White, shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, if (hasError) MaterialTheme.colorScheme.error else KanapOrange)) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
+                    Text(stringResource(R.string.budget_label), color = KanapMuted, fontSize = 11.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Text("₱", color = KanapOrange, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                        BasicTextField(budgetText, onBudgetChange,
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("budget_input").semantics {
+                                contentDescription = budgetLabel
+                                if (hasError) error(errorLabel)
+                            },
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 32.sp, fontWeight = FontWeight.Bold, color = KanapInk),
+                            singleLine = true, cursorBrush = SolidColor(KanapOrange),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = { onSearch() }))
+                    }
+                }
+            }
+            if (hasError) Text(errorLabel, fontSize = 12.sp, color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            StepLabel(2, stringResource(R.string.quick_amounts))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf(50, 75, 100, 150, 200).forEach { amount ->
+                    Choice(pesos(amount * 100L), parsed == amount * 100L, { onBudgetChange(amount.toString()) },
+                        Modifier.weight(1f).testTag("quick_$amount"))
+                }
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            StepLabel(3, stringResource(R.string.time_have), optional = true)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf(0, 15, 30, 60).forEach { value ->
+                    Choice(when (value) { 0 -> stringResource(R.string.any_time); 60 -> stringResource(R.string.one_hour)
+                        else -> stringResource(R.string.minute_short, value) }, duration == value,
+                        { onDuration(value) }, Modifier.weight(1f).testTag("time_$value"))
+                }
+                Choice(stringResource(R.string.custom), duration !in listOf(0, 15, 30, 60), onCustomTime,
+                    Modifier.weight(1.25f).testTag("custom_time"))
+            }
+            if (duration == -1 || duration !in listOf(0, 15, 30, 60)) {
+                Text(if (duration == -1) stringResource(R.string.back_by_value, clockLabel(deadline)) else
+                    stringResource(R.string.minute_short, duration), color = KanapOrange, fontSize = 12.sp)
+            }
+        }
+        Surface(onClick = onChangeArea, color = Color.White, shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, KanapBorder), modifier = Modifier.testTag("change_area")) {
+            Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                AppIcon("pin", KanapOrange, Modifier.size(20.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.selected_area_title), fontSize = 13.sp)
+                    Text(stringResource(R.string.selected_area, area.shortName), color = KanapMuted, fontSize = 11.sp)
+                }
+                Text(stringResource(R.string.change), color = KanapOrange, fontSize = 12.sp)
+            }
+        }
+        SampleNotice()
+    }
+}
+
+@Composable
+private fun Header(title: String, subtitle: String, onBack: () -> Unit) {
+    val backLabel = stringResource(R.string.back)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onBack, modifier = Modifier.size(48.dp).semantics { contentDescription = backLabel }) {
+            AppIcon("back", KanapInk, Modifier.size(20.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, fontWeight = FontWeight.Bold, fontSize = 19.sp, lineHeight = 24.sp)
+            Text(subtitle, color = KanapMuted, fontSize = 11.sp, lineHeight = 16.sp)
+        }
+    }
+}
+
+@Composable
+private fun MealResults(
+    budget: Long, area: SearchArea, meals: List<MealListing>, sort: MealSort, available: Int?, now: Int,
+    openNow: Boolean, withinFive: Boolean, onSort: (MealSort) -> Unit, onOpenNow: () -> Unit,
+    onWithinFive: () -> Unit, onBack: () -> Unit, onMeal: (MealListing) -> Unit,
+    onTryBudget: () -> Unit, onClearFilters: () -> Unit,
+) {
+    val subtitle = if (available != null && meals.isNotEmpty()) stringResource(R.string.fits_break, available, area.shortName)
+        else pluralStringResource(R.plurals.results_count, meals.size, meals.size, area.shortName)
+    Page(header = { Header(stringResource(R.string.results_title, pesos(budget)), subtitle, onBack) },
+        footer = { if (meals.isEmpty()) Notice(stringResource(R.string.pilot_coverage),
+            MaterialTheme.colorScheme.surfaceVariant, KanapMuted, "map") }) {
+        if (meals.isEmpty()) {
+            EmptyContent(budget, area, openNow || withinFive || available != null, onTryBudget, onBack, onClearFilters)
+        } else {
+            Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+                Row(Modifier.fillMaxWidth().padding(4.dp)) {
+                    Surface(color = Color.White, shape = RoundedCornerShape(20.dp), modifier = Modifier.weight(1f)) {
+                        Row(Modifier.heightIn(min = 48.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                            AppIcon("list", KanapInk, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.list), fontSize = 12.sp)
+                        }
+                    }
+                    val unavailable = stringResource(R.string.map_unavailable)
+                    TextButton(onClick = {}, enabled = false, modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                        .semantics { contentDescription = unavailable }) {
+                        AppIcon("map", KanapMuted, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.map), color = KanapMuted, fontSize = 12.sp)
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                MealSort.entries.forEach { item ->
+                    Choice(stringResource(when (item) { MealSort.CHEAPEST -> R.string.cheapest
+                        MealSort.NEAREST -> R.string.nearest; MealSort.BEST_FIT -> R.string.best_fit }),
+                        sort == item, { onSort(item) }, Modifier.weight(1f).testTag("sort_${item.name}"))
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(selected = openNow, onClick = onOpenNow, label = { Text(stringResource(R.string.open_now), fontSize = 12.sp) },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("filter_open"),
+                    colors = filterColors())
+                FilterChip(selected = withinFive, onClick = onWithinFive,
+                    label = { Text(stringResource(R.string.five_min_walk), fontSize = 12.sp) },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("filter_walk"), colors = filterColors())
+            }
+            if (sort == MealSort.BEST_FIT) Text(stringResource(R.string.best_fit_explanation), color = KanapMuted, fontSize = 11.sp)
+            meals.forEach { meal -> MealCard(meal, budget, area.id, now) { onMeal(meal) } }
+            SampleNotice()
+            Text(stringResource(R.string.area_distance_note), color = KanapMuted, fontSize = 11.sp, lineHeight = 16.sp)
+        }
+    }
+}
+
+@Composable
+private fun filterColors() = FilterChipDefaults.filterChipColors(
+    containerColor = Color.White, selectedContainerColor = KanapOrange,
+    selectedLabelColor = Color.White, labelColor = KanapInk)
+
+@Composable
+private fun OpeningStatus(meal: MealListing, now: Int) {
+    val remaining = minutesUntilClose(meal, now)
+    val label = when {
+        remaining == null -> stringResource(R.string.opens_at, clockLabel(meal.opensAt))
+        remaining <= 30 -> stringResource(R.string.closing_at, clockLabel(meal.closesAt))
+        else -> stringResource(R.string.open_until, clockLabel(meal.closesAt))
+    }
+    val color = if (remaining == null) KanapMuted else if (remaining <= 30) KanapOrange else KanapGreen
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(5.dp).background(color, CircleShape))
+        Text(label, color = color, fontSize = 10.sp)
+    }
+}
+
+@Composable
+private fun MealCard(meal: MealListing, budget: Long, areaId: String, now: Int, onClick: () -> Unit) {
+    val distance = meal.sampleDistances.getValue(areaId)
+    Surface(onClick = onClick, color = Color.White, shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, KanapBorder), modifier = Modifier.testTag("meal_${meal.id}")) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(meal.name, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                    Text(meal.establishment, color = KanapMuted, fontSize = 12.sp)
+                    Surface(color = if (meal.teamChecked) KanapGreenTint else KanapBlueTint, shape = RoundedCornerShape(10.dp)) {
+                        Row(Modifier.padding(horizontal = 6.dp, vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            val color = if (meal.teamChecked) KanapGreen else KanapBlue
+                            AppIcon(if (meal.teamChecked) "check" else "people", color, Modifier.size(12.dp))
+                            Text(stringResource(if (meal.teamChecked) R.string.verified else R.string.community_reported),
+                                color = color, fontSize = 10.sp)
+                        }
+                    }
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(pesos(meal.priceMinor), fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.money_left, pesos(budget - meal.priceMinor)), color = KanapGreen,
+                        fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+            HorizontalDivider(color = KanapBorder)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(stringResource(R.string.walk_distance, walkingMinutes(distance), distance), fontSize = 10.sp, color = KanapOrange)
+                OpeningStatus(meal, now)
+            }
+            Text(stringResource(R.string.view_meal), fontSize = 10.sp, color = KanapMuted, modifier = Modifier.align(Alignment.End))
+        }
+    }
+}
+
+@Composable
+private fun EmptyContent(budget: Long, area: SearchArea, filtersActive: Boolean,
+    onTryBudget: () -> Unit, onBack: () -> Unit, onClearFilters: () -> Unit) {
+    val cheapest = sampleMeals.filter { area.id in it.sampleDistances }.minOf { it.priceMinor }
+    Column(Modifier.fillMaxWidth().padding(top = 60.dp), horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        Box(Modifier.size(112.dp).background(KanapPeach, CircleShape), contentAlignment = Alignment.Center) {
+            AppIcon("bowl", KanapOrange, Modifier.size(52.dp))
+        }
+        Text(stringResource(if (budget < cheapest) R.string.no_results else R.string.no_filter_results, pesos(budget)),
+            fontWeight = FontWeight.Bold, fontSize = 23.sp, textAlign = TextAlign.Center, lineHeight = 29.sp)
+        Text(if (budget < cheapest) stringResource(R.string.empty_explanation, pesos(cheapest)) else
+            stringResource(R.string.filters_empty_explanation), fontSize = 13.sp, lineHeight = 21.sp,
+            color = KanapMuted, textAlign = TextAlign.Center)
+        if (budget < 5000 && budget < cheapest) PrimaryAction(stringResource(R.string.try_budget, pesos(5000)), onTryBudget, "try_budget")
+        else if (filtersActive) PrimaryAction(stringResource(R.string.clear_time_filters), onClearFilters, "clear_filters")
+        TextButton(onClick = onBack, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.change_budget)) }
+        SampleNotice()
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CustomTimeSheet(initialDuration: Int, initialDeadline: Int, now: Int,
+    onDismiss: () -> Unit, onConfirm: (Int, Int) -> Unit) {
+    var backBy by rememberSaveable { mutableStateOf(initialDuration == -1) }
+    var minutesText by rememberSaveable { mutableStateOf((if (initialDuration > 0) initialDuration else 120).toString()) }
+    var deadline by rememberSaveable { mutableIntStateOf(initialDeadline) }
+    val context = LocalContext.current
+    val minutes = minutesText.toIntOrNull()
+    val valid = if (backBy) minutesUntilDeadline(now, deadline) in 10..240 else minutes != null && minutes in 10..240
+    val label = if (backBy) stringResource(R.string.back_by_value, clockLabel(deadline)) else durationLabel(minutes ?: 0)
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color.White,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), modifier = Modifier.testTag("time_sheet")) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 20.dp)
+            .padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(stringResource(R.string.time_sheet_title), fontSize = 21.sp, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.time_sheet_description), fontSize = 12.sp, lineHeight = 18.sp, color = KanapMuted)
+            Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(24.dp)),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Choice(stringResource(R.string.duration), !backBy, { backBy = false }, Modifier.weight(1f).testTag("duration_mode"))
+                Choice(stringResource(R.string.back_by), backBy, { backBy = true }, Modifier.weight(1f).testTag("deadline_mode"))
+            }
+            if (backBy) {
+                OutlinedButton(onClick = {
+                    TimePickerDialog(context, { _, hour, minute -> deadline = hour * 60 + minute },
+                        deadline / 60, deadline % 60, false).show()
+                }, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).testTag("pick_deadline")) {
+                    Text(clockLabel(deadline), fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                }
+                Text(stringResource(R.string.deadline_note), color = KanapMuted, fontSize = 12.sp)
+            } else {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    OutlinedButton(onClick = { minutesText = ((minutes ?: 120) - 15).coerceIn(10, 240).toString() },
+                        enabled = (minutes ?: 120) > 10, contentPadding = PaddingValues(0.dp),
+                        modifier = Modifier.size(48.dp).testTag("time_minus")) { Text("−", fontSize = 24.sp) }
+                    OutlinedTextField(value = minutesText, onValueChange = { minutesText = it },
+                        label = { Text(stringResource(R.string.minutes_label)) }, singleLine = true,
+                        modifier = Modifier.weight(1f).testTag("custom_minutes"),
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 24.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), isError = !valid)
+                    OutlinedButton(onClick = { minutesText = ((minutes ?: 120) + 15).coerceIn(10, 240).toString() },
+                        enabled = (minutes ?: 120) < 240, contentPadding = PaddingValues(0.dp),
+                        modifier = Modifier.size(48.dp).testTag("time_plus")) { Text("+", fontSize = 24.sp) }
+                }
+                Text(durationLabel(minutes ?: 0), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
+                    fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(60, 120, 180, 240).forEach { value ->
+                        Choice(stringResource(R.string.hours_short, value / 60), minutes == value,
+                            { minutesText = value.toString() }, Modifier.weight(1f))
+                    }
+                }
+                Text(stringResource(R.string.duration_hint), color = KanapMuted, fontSize = 12.sp, lineHeight = 18.sp)
+            }
+            if (!valid) Text(stringResource(R.string.time_error), color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+            Button(onClick = { onConfirm(if (backBy) -1 else checkNotNull(minutes), deadline) }, enabled = valid,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("confirm_time")) {
+                Text(stringResource(R.string.use_time, label))
+            }
+            TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.cancel))
+            }
+        }
+    }
+}
+
+@Composable
+private fun durationLabel(minutes: Int): String = if (minutes > 0 && minutes % 60 == 0)
+    stringResource(R.string.hours_short, minutes / 60) else stringResource(R.string.minute_short, minutes)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MealDetails(meal: MealListing, areaId: String, now: Int, available: Int?, onDismiss: () -> Unit) {
+    val walk = walkingMinutes(meal.sampleDistances.getValue(areaId))
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = KanapCream,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text(meal.name, fontWeight = FontWeight.Bold, fontSize = 24.sp)
+            Text(meal.establishment, color = KanapMuted)
+            Text(pesos(meal.priceMinor), color = KanapOrange, fontWeight = FontWeight.Bold, fontSize = 28.sp)
+            OpeningStatus(meal, now)
+            Text(stringResource(R.string.opening_hours, clockLabel(meal.opensAt), clockLabel(meal.closesAt)), fontSize = 13.sp)
+            Text(stringResource(R.string.timeline, clockLabel(now), clockLabel(now + walk),
+                clockLabel(now + walk + 15), clockLabel(now + walk * 2 + 15)), fontSize = 14.sp, lineHeight = 24.sp)
+            if (available != null) Text(stringResource(if (fitsTime(meal, walk, now, available)) R.string.fits_time else
+                R.string.does_not_fit_time), color = KanapOrange, fontSize = 13.sp)
+            Text(stringResource(R.string.area_distance_note), fontSize = 12.sp, color = KanapMuted)
+            SampleNotice()
+            PrimaryAction(stringResource(R.string.close), onDismiss, "close_details")
+        }
+    }
+}
+
+@Composable
+private fun AreaChooser(selectedId: String, onSelect: (String) -> Unit, onBack: () -> Unit, onContinue: () -> Unit) {
+    val context = LocalContext.current
+    Page(
+        header = { Header(stringResource(R.string.choose_area), stringResource(R.string.manual_location), onBack) },
+        footer = {
+            PrimaryAction(stringResource(R.string.continue_area), onContinue, "continue_area")
+            OutlinedButton(
+                onClick = { context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                border = BorderStroke(1.dp, KanapOrange),
+            ) {
+                AppIcon("pin", KanapOrange, Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.location_settings))
+            }
+        },
+    ) {
+        Notice(stringResource(R.string.location_notice), KanapBlueTint, KanapBlue, "pin")
+        Text(stringResource(R.string.area_title), fontWeight = FontWeight.Bold, fontSize = 25.sp, lineHeight = 31.sp)
+        Text(stringResource(R.string.area_description), color = KanapMuted, fontSize = 14.sp, lineHeight = 21.sp)
+        searchAreas.forEach { area ->
+            val selected = area.id == selectedId
+            val mealCount = sampleMeals.count { area.id in it.sampleDistances }
+            Surface(
+                onClick = { onSelect(area.id) },
+                modifier = Modifier.fillMaxWidth().testTag("area_${area.id}")
+                    .semantics { this.selected = selected; role = Role.RadioButton },
+                shape = RoundedCornerShape(16.dp), color = if (selected) KanapPeach else Color.White,
+                border = BorderStroke(1.dp, if (selected) KanapOrange else KanapBorder),
+            ) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    AppIcon("pin", if (selected) KanapOrange else KanapMuted, Modifier.size(22.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(area.name, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                        Text(pluralStringResource(R.plurals.area_listing_count, mealCount, mealCount),
+                            color = KanapMuted, fontSize = 12.sp)
+                    }
+                    if (selected) AppIcon("check", KanapOrange, Modifier.size(20.dp))
+                }
+            }
+        }
+        SampleNotice()
+    }
+}
+
+@Composable
+private fun PrimaryAction(label: String, onClick: () -> Unit, tag: String) {
+    Button(onClick = onClick, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag(tag),
+        shape = RoundedCornerShape(26.dp), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)) {
+        Text(label, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, fontSize = 14.sp)
+    }
+}
+
+@Composable
+private fun Notice(text: String, background: Color, foreground: Color, icon: String) {
+    Surface(color = background, shape = RoundedCornerShape(14.dp)) {
+        Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            AppIcon(icon, foreground, Modifier.size(18.dp))
+            Text(text, color = foreground, fontSize = 12.sp, lineHeight = 18.sp)
+        }
+    }
+}
+
+@Composable
+private fun SampleNotice() {
+    Text(stringResource(R.string.sample_notice), color = KanapMuted, fontSize = 12.sp, lineHeight = 18.sp)
+}
+
+/** Small decorative icons; control semantics are supplied by their labeled parent. */
+@Composable
+private fun AppIcon(kind: String, tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier.clearAndSetSemantics {}) {
+        val w = size.width
+        val h = size.height
+        val stroke = (w * .065f).coerceAtLeast(1f)
+        fun line(x1: Float, y1: Float, x2: Float, y2: Float) =
+            drawLine(tint, Offset(w * x1, h * y1), Offset(w * x2, h * y2), stroke, StrokeCap.Round)
+        when (kind) {
+            "budget" -> {
+                drawRoundRect(tint, Offset(w * .1f, h * .27f), Size(w * .8f, h * .55f),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * .08f), style = Stroke(stroke))
+                line(.35f, .27f, .35f, .12f); line(.35f, .12f, .65f, .12f); line(.65f, .12f, .65f, .27f)
+                line(.68f, .53f, .9f, .53f)
+            }
+            "bowl" -> {
+                drawArc(tint, 0f, 180f, false, Offset(w * .13f, h * .35f), Size(w * .74f, h * .46f), style = Stroke(stroke))
+                line(.13f, .58f, .87f, .58f)
+                line(.35f, .35f, .40f, .23f)
+                line(.57f, .35f, .62f, .20f)
+            }
+            "pin" -> {
+                val path = Path().apply {
+                    moveTo(w * .5f, h * .92f)
+                    cubicTo(w * .10f, h * .48f, w * .18f, h * .10f, w * .5f, h * .10f)
+                    cubicTo(w * .82f, h * .10f, w * .90f, h * .48f, w * .5f, h * .92f)
+                }
+                drawPath(path, tint, style = Stroke(stroke))
+                drawCircle(tint, w * .10f, Offset(w * .5f, h * .39f), style = Stroke(stroke))
+            }
+            "back" -> { line(.82f, .5f, .18f, .5f); line(.18f, .5f, .48f, .2f); line(.18f, .5f, .48f, .8f) }
+            "list" -> { for (y in listOf(.25f, .5f, .75f)) { line(.12f, y, .18f, y); line(.35f, y, .9f, y) } }
+            "map" -> { line(.12f, .2f, .12f, .85f); line(.38f, .1f, .38f, .75f); line(.65f, .23f, .65f, .88f); line(.9f, .1f, .9f, .75f); line(.12f, .2f, .38f, .1f); line(.38f, .1f, .65f, .23f); line(.65f, .23f, .9f, .1f) }
+            "check" -> { drawCircle(tint, w * .4f, Offset(w / 2, h / 2), style = Stroke(stroke)); line(.3f, .5f, .45f, .65f); line(.45f, .65f, .72f, .35f) }
+            "people" -> { drawCircle(tint, w * .13f, Offset(w * .35f, h * .28f), style = Stroke(stroke)); drawCircle(tint, w * .11f, Offset(w * .72f, h * .33f), style = Stroke(stroke)); drawArc(tint, 180f, 180f, false, Offset(w * .08f, h * .53f), Size(w * .55f, h * .6f), style = Stroke(stroke)); drawArc(tint, 180f, 180f, false, Offset(w * .5f, h * .58f), Size(w * .4f, h * .45f), style = Stroke(stroke)) }
+            else -> { drawCircle(tint, w * .4f, Offset(w / 2, h / 2), style = Stroke(stroke)); line(.5f, .45f, .5f, .7f); drawCircle(tint, stroke / 2, Offset(w * .5f, h * .28f)) }
+        }
+    }
+}
+
+
+@Preview(showBackground = true, widthDp = 360, heightDp = 800)
+@Composable
+private fun BudgetHomePreview() { KANAPTheme { KanapApp(false, 12 * 60 + 5) } }
+
+@Preview(showBackground = true, widthDp = 360, heightDp = 800)
+@Composable
+private fun OnboardingPreview() { KANAPTheme { HowItWorks {} } }
+
+@Preview(showBackground = true, widthDp = 360, heightDp = 800)
+@Composable
+private fun ResultsPreview() { KANAPTheme {
+    MealResults(10000, searchAreas.first(), searchMeals(sampleMeals, 10000, "campus", MealSort.CHEAPEST,
+        725, 30, true, false), MealSort.CHEAPEST, 30, 725, true, false, {}, {}, {}, {}, {}, {}, {})
+} }
+
+@Preview(showBackground = true, widthDp = 360, heightDp = 800)
+@Composable
+private fun EmptyPreview() { KANAPTheme {
+    MealResults(2500, searchAreas.first(), emptyList(), MealSort.CHEAPEST, 30, 725,
+        true, false, {}, {}, {}, {}, {}, {}, {})
+} }
+
+@Preview(showBackground = true, widthDp = 360, heightDp = 800)
+@Composable
+private fun AreaPreview() { KANAPTheme { AreaChooser("campus", {}, {}, {}) } }
+
+@Preview(showBackground = true, widthDp = 360, heightDp = 800)
+@Composable
+private fun CustomTimePreview() { KANAPTheme { CustomTimeSheet(120, 780, 725, {}, { _, _ -> }) } }
