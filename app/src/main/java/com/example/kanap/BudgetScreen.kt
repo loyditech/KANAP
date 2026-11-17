@@ -51,6 +51,9 @@ import androidx.core.content.edit
 /** Overrides keep previews and UI tests independent of preferences and the wall clock. */
 @Composable
 fun KanapApp(startWithOnboarding: Boolean? = null, clockMinutes: Int? = null) {
+    val environment = LocalCatalog.current
+    val catalog = environment.meals
+    var demoReportOpen by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val preferences = remember(context) { context.getSharedPreferences("kanap_local", 0) }
     var screen by rememberSaveable { mutableStateOf(
@@ -69,6 +72,17 @@ fun KanapApp(startWithOnboarding: Boolean? = null, clockMinutes: Int? = null) {
     var withinFive by rememberSaveable { mutableStateOf(false) }
     var showTimeSheet by rememberSaveable { mutableStateOf(false) }
     var selectedMealId by rememberSaveable { mutableStateOf<String?>(null) }
+    var mapViewSelected by rememberSaveable { mutableStateOf(false) }
+    var pinEditorMealId by rememberSaveable { mutableStateOf<String?>(null) }
+    var pinRevision by remember { mutableIntStateOf(0) }
+    val locations = remember(pinRevision, catalog, environment.isDemo) {
+        catalog.map { it.stallId }.distinct().mapNotNull { stall ->
+            val raw = if (environment.isDemo) preferences.getString("stall_pin_$stall", null)?.split(',') else null
+            val point = raw?.takeIf { it.size == 2 }?.let { parseStallLocation(it[0], it[1]) }
+                ?: catalog.first { it.stallId == stall }.location
+            point?.let { stall to it }
+        }.toMap()
+    }
     var now by remember { mutableIntStateOf(clockMinutes ?: manilaMinute()) }
     LaunchedEffect(clockMinutes) {
         if (clockMinutes != null) now = clockMinutes else while (true) {
@@ -84,7 +98,7 @@ fun KanapApp(startWithOnboarding: Boolean? = null, clockMinutes: Int? = null) {
         -1 -> minutesUntilDeadline(now, activeDeadline).takeIf { it <= 240 } ?: 0
         else -> activeDuration
     }
-    val meals = searchMeals(sampleMeals, activeBudget, areaId, sort, now, available, openNow, withinFive)
+    val meals = searchMeals(catalog, activeBudget, areaId, sort, now, available, openNow, withinFive)
     fun completeIntro() {
         preferences.edit { putBoolean("intro_seen", true) }
         screen = "home"
@@ -100,7 +114,7 @@ fun KanapApp(startWithOnboarding: Boolean? = null, clockMinutes: Int? = null) {
             screen = "results"
         }
     }
-    BackHandler(screen != "home" && !showTimeSheet && selectedMealId == null) { screen = "home" }
+    BackHandler(screen != "home" && !showTimeSheet && selectedMealId == null && pinEditorMealId == null) { screen = "home" }
     when (screen) {
         "intro" -> HowItWorks(::completeIntro)
         "home" -> BudgetHome(budgetText, hasError, area, duration, deadline,
@@ -113,13 +127,24 @@ fun KanapApp(startWithOnboarding: Boolean? = null, clockMinutes: Int? = null) {
             { sortName = it.name }, { openNow = !openNow }, { withinFive = !withinFive },
             { screen = "home" }, { selectedMealId = it.id },
             { budgetText = "50"; activeBudget = 5000 },
-            { activeDuration = 0; duration = 0; openNow = false; withinFive = false })
+            { activeDuration = 0; duration = 0; openNow = false; withinFive = false },
+            mapViewSelected, { mapViewSelected = it }, locations, { pinEditorMealId = it.id })
     }
     if (showTimeSheet) CustomTimeSheet(duration, deadline, now,
         onDismiss = { showTimeSheet = false },
         onConfirm = { minutes, backBy -> duration = minutes; deadline = backBy; showTimeSheet = false })
-    selectedMealId?.let { id -> sampleMeals.find { it.id == id }?.let { meal ->
-        MealDetails(meal, areaId, now, available) { selectedMealId = null }
+    selectedMealId?.let { id -> catalog.find { it.id == id }?.let { meal ->
+        MealDetails(meal, areaId, now, available, locations[meal.stallId],
+            { selectedMealId = null; pinEditorMealId = meal.id },
+            { selectedMealId = null; if (environment.isDemo) demoReportOpen = true else environment.onReport(meal) }) { selectedMealId = null }
+    } }
+    if (demoReportOpen) ReportSignInNotice { demoReportOpen = false }
+    pinEditorMealId?.let { id -> catalog.find { it.id == id }?.let { meal ->
+        StallPinPicker(meal, locations[meal.stallId], { pinEditorMealId = null }) { point ->
+            preferences.edit { putString("stall_pin_${meal.stallId}", point.coordinateText()) }
+            pinRevision++
+            pinEditorMealId = null
+        }
     } }
 }
 
@@ -313,7 +338,14 @@ private fun MealResults(
     openNow: Boolean, withinFive: Boolean, onSort: (MealSort) -> Unit, onOpenNow: () -> Unit,
     onWithinFive: () -> Unit, onBack: () -> Unit, onMeal: (MealListing) -> Unit,
     onTryBudget: () -> Unit, onClearFilters: () -> Unit,
+    mapSelected: Boolean = false, onViewChange: (Boolean) -> Unit = {},
+    locations: Map<String, StallLocation> = emptyMap(), onSetPin: (MealListing) -> Unit = {},
 ) {
+    if (mapSelected && meals.isNotEmpty()) {
+        MealMapScreen(budget, area, meals, locations, openNow, withinFive, onOpenNow, onWithinFive,
+            { onViewChange(false) }, onBack, onMeal, onSetPin)
+        return
+    }
     val subtitle = if (available != null && meals.isNotEmpty()) stringResource(R.string.fits_break, available, area.shortName)
         else pluralStringResource(R.plurals.results_count, meals.size, meals.size, area.shortName)
     Page(header = { Header(stringResource(R.string.results_title, pesos(budget)), subtitle, onBack) },
@@ -322,22 +354,7 @@ private fun MealResults(
         if (meals.isEmpty()) {
             EmptyContent(budget, area, openNow || withinFive || available != null, onTryBudget, onBack, onClearFilters)
         } else {
-            Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
-                Row(Modifier.fillMaxWidth().padding(4.dp)) {
-                    Surface(color = Color.White, shape = RoundedCornerShape(20.dp), modifier = Modifier.weight(1f)) {
-                        Row(Modifier.heightIn(min = 48.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                            AppIcon("list", KanapInk, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.list), fontSize = 12.sp)
-                        }
-                    }
-                    val unavailable = stringResource(R.string.map_unavailable)
-                    TextButton(onClick = {}, enabled = false, modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-                        .semantics { contentDescription = unavailable }) {
-                        AppIcon("map", KanapMuted, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.map), color = KanapMuted, fontSize = 12.sp)
-                    }
-                }
-            }
+            MealViewSwitch(false, onViewChange)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 MealSort.entries.forEach { item ->
                     Choice(stringResource(when (item) { MealSort.CHEAPEST -> R.string.cheapest
@@ -388,15 +405,16 @@ private fun MealCard(meal: MealListing, budget: Long, areaId: String, now: Int, 
         border = BorderStroke(1.dp, KanapBorder), modifier = Modifier.testTag("meal_${meal.id}")) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                FoodPhoto(meal, Modifier.size(64.dp), compact = true)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(meal.name, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                     Text(meal.establishment, color = KanapMuted, fontSize = 12.sp)
-                    Surface(color = if (meal.teamChecked) KanapGreenTint else KanapBlueTint, shape = RoundedCornerShape(10.dp)) {
+                    Surface(color = if (meal.priceStatus == "verified") KanapGreenTint else if (meal.priceStatus == "community_reported") KanapBlueTint else KanapPeach, shape = RoundedCornerShape(10.dp)) {
                         Row(Modifier.padding(horizontal = 6.dp, vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp),
                             verticalAlignment = Alignment.CenterVertically) {
-                            val color = if (meal.teamChecked) KanapGreen else KanapBlue
+                            val color = if (meal.priceStatus == "verified") KanapGreen else if (meal.priceStatus == "community_reported") KanapBlue else KanapOrange
                             AppIcon(if (meal.teamChecked) "check" else "people", color, Modifier.size(12.dp))
-                            Text(stringResource(if (meal.teamChecked) R.string.verified else R.string.community_reported),
+                            Text(stringResource(when (meal.priceStatus) { "verified" -> R.string.verified; "community_reported" -> R.string.community_reported; "needs_updating" -> R.string.needs_updating; else -> R.string.unconfirmed }),
                                 color = color, fontSize = 10.sp)
                         }
                     }
@@ -420,18 +438,19 @@ private fun MealCard(meal: MealListing, budget: Long, areaId: String, now: Int, 
 @Composable
 private fun EmptyContent(budget: Long, area: SearchArea, filtersActive: Boolean,
     onTryBudget: () -> Unit, onBack: () -> Unit, onClearFilters: () -> Unit) {
-    val cheapest = sampleMeals.filter { area.id in it.sampleDistances }.minOf { it.priceMinor }
+    val cheapest = LocalCatalog.current.meals.filter { area.id in it.sampleDistances }.minOfOrNull { it.priceMinor }
+    val belowCheapest = cheapest != null && budget < cheapest
     Column(Modifier.fillMaxWidth().padding(top = 60.dp), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(18.dp)) {
         Box(Modifier.size(112.dp).background(KanapPeach, CircleShape), contentAlignment = Alignment.Center) {
             AppIcon("bowl", KanapOrange, Modifier.size(52.dp))
         }
-        Text(stringResource(if (budget < cheapest) R.string.no_results else R.string.no_filter_results, pesos(budget)),
+        Text(stringResource(if (belowCheapest) R.string.no_results else R.string.no_filter_results, pesos(budget)),
             fontWeight = FontWeight.Bold, fontSize = 23.sp, textAlign = TextAlign.Center, lineHeight = 29.sp)
-        Text(if (budget < cheapest) stringResource(R.string.empty_explanation, pesos(cheapest)) else
-            stringResource(R.string.filters_empty_explanation), fontSize = 13.sp, lineHeight = 21.sp,
+        Text(if (belowCheapest) stringResource(R.string.empty_explanation, pesos(checkNotNull(cheapest))) else
+            stringResource(if (cheapest == null) R.string.catalog_empty else R.string.filters_empty_explanation), fontSize = 13.sp, lineHeight = 21.sp,
             color = KanapMuted, textAlign = TextAlign.Center)
-        if (budget < 5000 && budget < cheapest) PrimaryAction(stringResource(R.string.try_budget, pesos(5000)), onTryBudget, "try_budget")
+        if (budget < 5000 && belowCheapest) PrimaryAction(stringResource(R.string.try_budget, pesos(5000)), onTryBudget, "try_budget")
         else if (filtersActive) PrimaryAction(stringResource(R.string.clear_time_filters), onClearFilters, "clear_filters")
         TextButton(onClick = onBack, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.change_budget)) }
         SampleNotice()
@@ -511,13 +530,16 @@ private fun durationLabel(minutes: Int): String = if (minutes > 0 && minutes % 6
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MealDetails(meal: MealListing, areaId: String, now: Int, available: Int?, onDismiss: () -> Unit) {
+private fun MealDetails(meal: MealListing, areaId: String, now: Int, available: Int?,
+    location: StallLocation? = null, onSetPin: () -> Unit = {}, onReport: () -> Unit = {}, onDismiss: () -> Unit) {
     val walk = walkingMinutes(meal.sampleDistances.getValue(areaId))
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = KanapCream,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            FoodPhoto(meal, if (meal.photoUrl != null) Modifier.fillMaxWidth().height(180.dp) else Modifier.size(72.dp))
             Text(meal.name, fontWeight = FontWeight.Bold, fontSize = 24.sp)
+            Text(stringResource(if (meal.includesDrink) R.string.drink_included else R.string.drinks_excluded), fontSize = 12.sp, color = KanapMuted)
             Text(meal.establishment, color = KanapMuted)
             Text(pesos(meal.priceMinor), color = KanapOrange, fontWeight = FontWeight.Bold, fontSize = 28.sp)
             OpeningStatus(meal, now)
@@ -528,6 +550,14 @@ private fun MealDetails(meal: MealListing, areaId: String, now: Int, available: 
                 R.string.does_not_fit_time), color = KanapOrange, fontSize = 13.sp)
             Text(stringResource(R.string.area_distance_note), fontSize = 12.sp, color = KanapMuted)
             SampleNotice()
+            Text(stringResource(if (location == null) R.string.pin_missing else if (LocalCatalog.current.isDemo) R.string.pin_saved else R.string.shared_pin), fontSize = 12.sp, color = KanapMuted)
+            DirectionsButton(location)
+            if (LocalCatalog.current.isDemo) OutlinedButton(onClick = onSetPin, modifier = Modifier.fillMaxWidth().testTag("detail_set_pin")) {
+                Text(stringResource(if (location == null) R.string.set_pin else R.string.edit_pin))
+            }
+            OutlinedButton(onClick = onReport, modifier = Modifier.fillMaxWidth().testTag("report_meal")) {
+                Text(stringResource(R.string.report_title))
+            }
             PrimaryAction(stringResource(R.string.close), onDismiss, "close_details")
         }
     }
@@ -556,7 +586,7 @@ private fun AreaChooser(selectedId: String, onSelect: (String) -> Unit, onBack: 
         Text(stringResource(R.string.area_description), color = KanapMuted, fontSize = 14.sp, lineHeight = 21.sp)
         searchAreas.forEach { area ->
             val selected = area.id == selectedId
-            val mealCount = sampleMeals.count { area.id in it.sampleDistances }
+            val mealCount = LocalCatalog.current.meals.count { area.id in it.sampleDistances }
             Surface(
                 onClick = { onSelect(area.id) },
                 modifier = Modifier.fillMaxWidth().testTag("area_${area.id}")
@@ -601,12 +631,13 @@ private fun Notice(text: String, background: Color, foreground: Color, icon: Str
 
 @Composable
 private fun SampleNotice() {
-    Text(stringResource(R.string.sample_notice), color = KanapMuted, fontSize = 12.sp, lineHeight = 18.sp)
+    Text(stringResource(if (LocalCatalog.current.isDemo) R.string.sample_notice else R.string.shared_catalog_notice),
+        color = KanapMuted, fontSize = 12.sp, lineHeight = 18.sp)
 }
 
 /** Small decorative icons; control semantics are supplied by their labeled parent. */
 @Composable
-private fun AppIcon(kind: String, tint: Color, modifier: Modifier = Modifier) {
+internal fun AppIcon(kind: String, tint: Color, modifier: Modifier = Modifier) {
     Canvas(modifier.clearAndSetSemantics {}) {
         val w = size.width
         val h = size.height

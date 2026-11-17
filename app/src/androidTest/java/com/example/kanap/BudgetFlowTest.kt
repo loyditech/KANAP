@@ -115,7 +115,7 @@ class BudgetFlowTest {
         openApp()
         compose.onNodeWithTag("search_button").performClick()
         compose.onNodeWithTag("meal_egg").performScrollTo().performClick()
-        compose.onNodeWithText("Leave 12:05 PM → Arrive 12:08 PM\nEat until 12:23 PM → Back 12:26 PM").assertIsDisplayed()
+        compose.onNodeWithText("Leave 12:05 PM → Arrive 12:08 PM\nEat until 12:23 PM → Back 12:26 PM").performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("close_details").performScrollTo().performClick()
         compose.onNodeWithText("Meals within ₱100").assertIsDisplayed()
     }

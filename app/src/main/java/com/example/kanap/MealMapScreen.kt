@@ -1,0 +1,413 @@
+@file:Suppress("DEPRECATION") // Core annotations provide stall and position markers.
+
+package com.example.kanap
+
+import android.content.ComponentCallbacks
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Typeface
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.core.graphics.createBitmap
+import kotlinx.coroutines.delay
+import com.example.kanap.ui.theme.*
+import org.maplibre.android.MapLibre
+import org.maplibre.android.annotations.IconFactory
+import org.maplibre.android.annotations.MarkerOptions
+import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.geometry.LatLngBounds
+import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapView
+import org.maplibre.android.maps.Style
+import org.maplibre.android.style.sources.GeoJsonSource
+import org.maplibre.android.style.layers.FillLayer
+import org.maplibre.android.style.layers.LineLayer
+import org.maplibre.android.style.layers.PropertyFactory.*
+import org.json.JSONArray
+import org.json.JSONObject
+
+// Initial viewport only: not the user's GPS location or a stall coordinate.
+private val pilotViewport = StallLocation(13.785, 121.073)
+private const val MAP_STYLE = "https://tiles.openfreemap.org/styles/positron"
+internal data class MealPin(val mealId: String, val location: StallLocation, val label: String, val selected: Boolean)
+
+@Composable
+internal fun MealViewSwitch(isMap: Boolean, onChange: (Boolean) -> Unit) {
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        listOf(false, true).forEachIndexed { index, map ->
+            SegmentedButton(selected = isMap == map, onClick = { onChange(map) },
+                shape = SegmentedButtonDefaults.itemShape(index, 2),
+                modifier = Modifier.heightIn(min = 48.dp).testTag(if (map) "view_map" else "view_list")) {
+                Text(stringResource(if (map) R.string.map else R.string.list))
+            }
+        }
+    }
+}
+
+@Composable
+internal fun MealMapScreen(
+    budget: Long, area: SearchArea, meals: List<MealListing>, locations: Map<String, StallLocation>,
+    openNow: Boolean, withinFive: Boolean, onOpenNow: () -> Unit, onWithinFive: () -> Unit,
+    onList: () -> Unit, onBack: () -> Unit, onMeal: (MealListing) -> Unit, onSetPin: (MealListing) -> Unit,
+) {
+    var selectedId by rememberSaveable { mutableStateOf(meals.first().id) }
+    val meal = meals.find { it.id == selectedId } ?: meals.first()
+    val location = locations[meal.stallId]
+    val pins = meals.groupBy { it.stallId }.mapNotNull { (stall, options) ->
+        locations[stall]?.let { point ->
+            val representative = options.find { it.id == meal.id } ?: options.minBy { it.priceMinor }
+            MealPin(representative.id, point, pesos(representative.priceMinor), stall == meal.stallId)
+        }
+    }
+    Scaffold(containerColor = KanapCream) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onBack) { Text(stringResource(R.string.back)) }
+                Column {
+                    Text(stringResource(R.string.results_title, pesos(budget)), fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Text(stringResource(R.string.map_area, area.shortName), color = KanapMuted, fontSize = 11.sp)
+                }
+            }
+            MealViewSwitch(true) { if (!it) onList() }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = openNow, onClick = onOpenNow,
+                    label = { Text(stringResource(R.string.open_now), fontSize = 12.sp) },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("filter_open"))
+                FilterChip(selected = withinFive, onClick = onWithinFive,
+                    label = { Text(stringResource(R.string.five_min_walk), fontSize = 12.sp) },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("filter_walk"))
+            }
+            Text(stringResource(if (LocalCatalog.current.isDemo) R.string.map_pin_notice else R.string.shared_map_notice), color = KanapMuted, fontSize = 11.sp, lineHeight = 16.sp)
+            Box(Modifier.fillMaxWidth().weight(1f).heightIn(min = 160.dp).testTag("meal_map")) {
+                NativeStallMap(pins, location, onMealSelected = { selectedId = it })
+            }
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                meals.forEach { option ->
+                    FilterChip(selected = option.id == meal.id, onClick = { selectedId = option.id },
+                        label = { Text("${pesos(option.priceMinor)} · ${option.name}", fontSize = 11.sp) },
+                        modifier = Modifier.heightIn(min = 48.dp))
+                }
+            }
+            Surface(color = Color.White, shape = MaterialTheme.shapes.large) {
+                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FoodPhoto(meal, Modifier.size(56.dp), compact = true)
+                        Column(Modifier.weight(1f)) {
+                            Text(meal.name, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                            Text(meal.establishment, fontSize = 12.sp, color = KanapMuted)
+                        }
+                        Text(pesos(meal.priceMinor), fontWeight = FontWeight.Bold, color = KanapOrange, fontSize = 21.sp)
+                    }
+                    Text(stringResource(if (location == null) R.string.pin_missing else if (LocalCatalog.current.isDemo) R.string.pin_saved else R.string.shared_pin),
+                        color = KanapMuted, fontSize = 11.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(onClick = { onMeal(meal) }, modifier = Modifier.weight(1f)) {
+                            Text(stringResource(R.string.meal_details), fontSize = 12.sp)
+                        }
+                        if (LocalCatalog.current.isDemo) OutlinedButton(onClick = { onSetPin(meal) }, modifier = Modifier.weight(1f).testTag("set_stall_pin")) {
+                            Text(stringResource(if (location == null) R.string.set_pin else R.string.edit_pin), fontSize = 12.sp)
+                        }
+                    }
+                    DirectionsButton(location)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun DirectionsButton(location: StallLocation?) {
+    var open by rememberSaveable(location) { mutableStateOf(false) }
+    Button(onClick = { open = true }, enabled = location != null,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("walking_directions")) {
+        Text(stringResource(R.string.walking_directions), fontSize = 13.sp)
+    }
+    if (open && location != null) WalkingNavigationScreen(location) { open = false }
+}
+
+@Composable
+internal fun StallPinPicker(meal: MealListing, initial: StallLocation?, onDismiss: () -> Unit, onSave: (StallLocation) -> Unit) {
+    var center by remember { mutableStateOf(initial ?: pilotViewport) }
+    var ready by remember { mutableStateOf(false) }
+    var coordinatesDialog by rememberSaveable { mutableStateOf(false) }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Scaffold(containerColor = KanapCream) { padding ->
+            Column(Modifier.fillMaxSize().padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(R.string.set_pin_title), fontWeight = FontWeight.Bold, fontSize = 22.sp)
+                Text(meal.establishment, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.set_pin_description), color = KanapMuted, fontSize = 13.sp, lineHeight = 19.sp)
+                Box(Modifier.fillMaxWidth().weight(1f).testTag("pin_picker_map")) {
+                    NativeStallMap(emptyList(), initial, onCenter = { center = it; ready = true })
+                    Box(Modifier.align(Alignment.Center).size(28.dp).background(KanapOrange, CircleShape), contentAlignment = Alignment.Center) {
+                        Text("+", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+                    }
+                }
+                Text(center.coordinateText(), color = KanapMuted, fontSize = 12.sp)
+                Button(onClick = { onSave(center) }, enabled = ready,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("save_stall_pin")) {
+                    Text(stringResource(R.string.save_pin))
+                }
+                OutlinedButton(onClick = { coordinatesDialog = true }, modifier = Modifier.fillMaxWidth().testTag("enter_coordinates")) {
+                    Text(stringResource(R.string.enter_coordinates))
+                }
+                TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.cancel)) }
+            }
+        }
+        if (coordinatesDialog) CoordinateEntry(initial, { coordinatesDialog = false }, onSave)
+    }
+}
+
+@Composable
+private fun CoordinateEntry(initial: StallLocation?, onDismiss: () -> Unit, onSave: (StallLocation) -> Unit) {
+    var latitude by rememberSaveable { mutableStateOf(initial?.latitude?.toString() ?: "") }
+    var longitude by rememberSaveable { mutableStateOf(initial?.longitude?.toString() ?: "") }
+    val parsed = parseStallLocation(latitude, longitude)
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(stringResource(R.string.enter_coordinates)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(stringResource(R.string.coordinates_hint), fontSize = 12.sp)
+                OutlinedTextField(latitude, { latitude = it }, label = { Text(stringResource(R.string.latitude)) },
+                    singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+                    modifier = Modifier.testTag("pin_latitude"))
+                OutlinedTextField(longitude, { longitude = it }, label = { Text(stringResource(R.string.longitude)) },
+                    singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+                    modifier = Modifier.testTag("pin_longitude"))
+            }
+        }, confirmButton = {
+            TextButton(onClick = { onSave(checkNotNull(parsed)) }, enabled = parsed != null,
+                modifier = Modifier.testTag("confirm_coordinates")) { Text(stringResource(R.string.save_pin)) }
+        }, dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } })
+}
+
+/** Owns the native view and annotation callbacks; released with the composition lifecycle. */
+private class MapHolder(val view: MapView) {
+    var map: MapLibreMap? = null
+    var styleReady = false
+    var pins: List<MealPin> = emptyList()
+    var renderedPins: List<MealPin>? = null
+    var routePoints: List<StallLocation> = emptyList()
+    var renderedRoute: List<StallLocation>? = null
+    var userFix: NavigationFix? = null
+    var renderedFix: NavigationFix? = null
+    var followUser = false
+    var followedFix: NavigationFix? = null
+    var focus: StallLocation? = null
+    var appliedFocus: StallLocation? = null
+    var alive = true
+    var onSelect: (String) -> Unit = {}
+    var onCenter: (StallLocation) -> Unit = {}
+    val markerIds = mutableMapOf<Long, String>()
+    fun render() {
+        val map = map ?: return
+        if (!alive || !styleReady) return
+        val routeChanged = renderedRoute != routePoints
+        if (renderedPins != pins || routeChanged || renderedFix != userFix) {
+            map.clear()
+            markerIds.clear()
+            val style = map.style ?: return
+            fun coordinates(points: List<StallLocation>): JSONArray = JSONArray().apply {
+                points.forEach { put(JSONArray().put(it.longitude).put(it.latitude)) }
+            }
+            fun geoJson(type: String, values: JSONArray): String = JSONObject().put("type", "FeatureCollection")
+                .put("features", JSONArray().apply {
+                    if (values.length() > 0) put(JSONObject().put("type", "Feature").put("properties", JSONObject())
+                        .put("geometry", JSONObject().put("type", type).put("coordinates", values)))
+                }).toString()
+            fun source(id: String, data: String) {
+                val existing = style.getSourceAs<GeoJsonSource>(id)
+                if (existing == null) style.addSource(GeoJsonSource(id, data)) else existing.setGeoJson(data)
+            }
+            val ring = userFix?.let { fix -> (0..48).map { index ->
+                val angle = 2 * Math.PI * index / 48
+                StallLocation((fix.point.latitude + fix.accuracyMeters * kotlin.math.sin(angle) / 111_195).coerceIn(-85.0, 85.0),
+                    (fix.point.longitude + fix.accuracyMeters * kotlin.math.cos(angle) /
+                        (111_195 * kotlin.math.cos(Math.toRadians(fix.point.latitude)))).coerceIn(-180.0, 180.0))
+            } }.orEmpty()
+            source("kanap-accuracy", geoJson("Polygon", JSONArray().apply { if (ring.isNotEmpty()) put(coordinates(ring)) }))
+            if (style.getLayer("kanap-accuracy-fill") == null) style.addLayer(FillLayer("kanap-accuracy-fill", "kanap-accuracy")
+                .withProperties(fillColor(0xFF2563EB.toInt()), fillOpacity(0.15f)))
+            source("kanap-walking-route", geoJson("LineString", coordinates(routePoints)))
+            if (style.getLayer("kanap-route-line") == null) style.addLayer(LineLayer("kanap-route-line", "kanap-walking-route")
+                .withProperties(lineColor(0xFFC2410C.toInt()), lineWidth(6f), lineCap("round"), lineJoin("round")))
+            userFix?.let { fix ->
+                val density = view.resources.displayMetrics.density
+                val size = (22 * density).toInt()
+                val dot = createBitmap(size, size, Bitmap.Config.ARGB_8888)
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE }
+                Canvas(dot).apply {
+                    drawCircle(size / 2f, size / 2f, size / 2f, paint)
+                    paint.color = 0xFF2563EB.toInt()
+                    drawCircle(size / 2f, size / 2f, size / 3f, paint)
+                }
+                map.addMarker(MarkerOptions().position(LatLng(fix.point.latitude, fix.point.longitude))
+                    .icon(IconFactory.getInstance(view.context).fromBitmap(dot)).title("Your location"))
+            }
+            pins.forEach { pin ->
+                val density = view.resources.displayMetrics.density
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    textSize = 14 * density; typeface = Typeface.DEFAULT_BOLD
+                }
+                val width = (paint.measureText(pin.label) + 24 * density).toInt()
+                val height = (36 * density).toInt()
+                val bitmap = createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(bitmap)
+                paint.color = if (pin.selected) 0xFFC2410C.toInt() else 0xFF25221F.toInt()
+                canvas.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), 12 * density, 12 * density, paint)
+                paint.color = android.graphics.Color.WHITE
+                canvas.drawText(pin.label, 12 * density, height / 2f - (paint.ascent() + paint.descent()) / 2, paint)
+                val marker = map.addMarker(MarkerOptions().position(LatLng(pin.location.latitude, pin.location.longitude))
+                    .icon(IconFactory.getInstance(view.context).fromBitmap(bitmap)).title(pin.label))
+                markerIds[marker.id] = pin.mealId
+            }
+            renderedPins = pins.toList()
+            renderedRoute = routePoints.toList()
+            renderedFix = userFix
+        }
+        if (!followUser) followedFix = null
+        val following = userFix?.takeIf { followUser && (it != followedFix || routeChanged) }
+        when {
+            following != null -> {
+                map.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(following.point.latitude, following.point.longitude), 17.0))
+                followedFix = following
+                appliedFocus = focus
+            }
+            routeChanged && routePoints.size >= 2 -> {
+                map.moveCamera(CameraUpdateFactory.newLatLngBounds(
+                    LatLngBounds.Builder().includes(routePoints.map { LatLng(it.latitude, it.longitude) }).build(), 60))
+                appliedFocus = focus
+            }
+            focus != null && focus != appliedFocus -> focus?.let {
+                map.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(it.latitude, it.longitude), 16.5))
+                appliedFocus = it
+            }
+        }
+    }
+}
+
+@Composable
+internal fun NativeStallMap(
+    pins: List<MealPin>, focus: StallLocation?, onMealSelected: (String) -> Unit = {},
+    onCenter: (StallLocation) -> Unit = {},
+    routePoints: List<StallLocation> = emptyList(), userFix: NavigationFix? = null, followUser: Boolean = false,
+) {
+    val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var attempt by remember { mutableIntStateOf(0) }
+    var error by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(true) }
+    LaunchedEffect(attempt) {
+        delay(20_000)
+        if (loading) { loading = false; error = true }
+    }
+    val mapDescription = stringResource(R.string.map_accessibility)
+    val holder = remember(context, attempt) {
+        MapLibre.getInstance(context)
+        MapHolder(MapView(context).also { it.onCreate(null) })
+    }
+    DisposableEffect(holder, lifecycle) {
+        var started = false
+        var resumed = false
+        fun sync() {
+            if (!holder.alive) return
+            val state = lifecycle.currentState
+            if (!state.isAtLeast(Lifecycle.State.RESUMED) && resumed) { holder.view.onPause(); resumed = false }
+            if (!state.isAtLeast(Lifecycle.State.STARTED) && started) { holder.view.onStop(); started = false }
+            if (state.isAtLeast(Lifecycle.State.STARTED) && !started) { holder.view.onStart(); started = true }
+            if (state.isAtLeast(Lifecycle.State.RESUMED) && !resumed) { holder.view.onResume(); resumed = true }
+        }
+        val observer = LifecycleEventObserver { _, _ -> sync() }
+        lifecycle.addObserver(observer)
+        sync()
+        val memory = object : ComponentCallbacks {
+            override fun onConfigurationChanged(config: Configuration) = Unit
+            override fun onLowMemory() { if (holder.alive) holder.view.onLowMemory() }
+        }
+        context.registerComponentCallbacks(memory)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            context.unregisterComponentCallbacks(memory)
+            holder.alive = false
+            if (resumed) holder.view.onPause()
+            if (started) holder.view.onStop()
+            holder.view.onDestroy()
+        }
+    }
+    Box(Modifier.fillMaxSize()) {
+        key(holder) {
+            AndroidView(factory = {
+                holder.view.apply {
+                    addOnDidFailLoadingMapListener { if (holder.alive) { error = true; loading = false } }
+                    getMapAsync { map ->
+                        if (!holder.alive) return@getMapAsync
+                        holder.map = map
+                        map.cameraPosition = CameraPosition.Builder().target(LatLng(
+                            (focus ?: pilotViewport).latitude, (focus ?: pilotViewport).longitude)).zoom(15.5).build()
+                        map.setOnMarkerClickListener { marker ->
+                            holder.markerIds[marker.id]?.let(holder.onSelect); true
+                        }
+                        map.addOnCameraIdleListener {
+                            if (holder.alive) map.cameraPosition.target?.let { target ->
+                                parseStallLocation(target.latitude.toString(), target.longitude.toString())?.let(holder.onCenter)
+                            }
+                        }
+                        map.setStyle(Style.Builder().fromUri(MAP_STYLE)) {
+                            if (holder.alive) {
+                                error = false; loading = false; holder.styleReady = true; holder.render()
+                                map.cameraPosition.target?.let { holder.onCenter(StallLocation(it.latitude, it.longitude)) }
+                            }
+                        }
+                    }
+                }
+            }, update = {
+                // Capture Compose inputs here so AndroidView refreshes when the route or GPS changes.
+                holder.pins = pins
+                holder.focus = focus
+                holder.routePoints = routePoints
+                holder.userFix = userFix
+                holder.followUser = followUser
+                holder.onSelect = onMealSelected
+                holder.onCenter = onCenter
+                holder.render()
+            }, modifier = Modifier.fillMaxSize().semantics { contentDescription = mapDescription })
+        }
+        if (loading || error) Surface(Modifier.align(Alignment.TopCenter).padding(8.dp),
+            color = Color.White, shape = MaterialTheme.shapes.medium) {
+            Column(Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(stringResource(if (error) R.string.map_load_failed else R.string.map_loading), fontSize = 12.sp)
+                if (error) TextButton(onClick = { error = false; loading = true; attempt++ }) {
+                    Text(stringResource(R.string.retry_map))
+                }
+            }
+        }
+    }
+}

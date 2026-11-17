@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">KANAP</string>
     <string name="home_title">What can you eat right now?</string>
-    <string name="home_description">Set your budget and break time. We show what fits.</string>
+    <string name="home_description">Set your food budget and break time. Drinks are excluded unless included in a listed food combo.</string>
     <string name="budget_label">My budget for one meal</string>
     <string name="budget_accessibility">Budget amount in Philippine pesos</string>
     <string name="budget_error">Enter an amount greater than zero, with up to 2 decimal places.</string>
@@ -19,7 +19,6 @@
     </plurals>
     <string name="list">List</string>
     <string name="map">Map</string>
-    <string name="map_unavailable">Map unavailable. The meal list is still available.</string>
     <string name="cheapest">Cheapest</string>
     <string name="nearest">Nearest</string>
     <string name="best_fit">Best use</string>
@@ -38,8 +37,8 @@
     <string name="area_title">Where are you eating today?</string>
     <string name="area_description">You can still see meals within your budget. Demo distances use the selected area, not your current position.</string>
     <plurals name="area_listing_count">
-        <item quantity="one">Pilot area · %1$d sample meal</item>
-        <item quantity="other">Pilot area · %1$d sample meals</item>
+        <item quantity="one">Pilot area · %1$d meal</item>
+        <item quantity="other">Pilot area · %1$d meals</item>
     </plurals>
     <string name="continue_area">Continue with this area</string>
     <string name="location_settings">Open location settings</string>
@@ -55,7 +54,7 @@
     <string name="intro_step_two">See what fits</string>
     <string name="intro_body_two">Meals within budget with money left, walk-time estimates and reported opening hours.</string>
     <string name="intro_step_three">Go and eat</string>
-    <string name="intro_body_three">Check the price and hours before you go. Google Maps directions are planned for a later update.</string>
+    <string name="intro_body_three">Check the price and hours, choose a stall, then preview walking directions in KANAP.</string>
     <string name="optional">optional</string>
     <string name="budget_step">Budget for one meal</string>
     <string name="time_have">Time you have</string>
@@ -72,7 +71,7 @@
     <string name="open_until">Open until %1$s</string>
     <string name="walk_distance">~%1$d min walk · %2$d m</string>
     <string name="view_meal">View meal ›</string>
-    <string name="area_distance_note">Estimates from your selected area, not GPS. Straight-line distance × 1.3 ÷ 80 m/min; allow extra time for queues.</string>
+    <string name="area_distance_note">Estimated walk from your selected area, not your live GPS location. Actual routes may differ; allow extra time for queues.</string>
     <string name="no_filter_results">No matching meals within %1$s</string>
     <string name="filters_empty_explanation">Your budget has options, but none match these time, opening-hour or walk filters. Change your budget or time, or view all affordable meals.</string>
     <string name="clear_time_filters">View all affordable meals</string>
@@ -89,17 +88,44 @@
     <string name="cancel">Cancel</string>
     <string name="close">Close</string>
     <string name="opening_hours">Reported hours · %1$s–%2$s · Manila time</string>
-    <string name="timeline">Leave %1$s → Arrive %2$s
-Eat until %3$s → Back %4$s</string>
+    <string name="timeline">Leave %1$s → Arrive %2$s\nEat until %3$s → Back %4$s</string>
     <string name="fits_time">Fits your selected break (estimated).</string>
     <string name="does_not_fit_time">This meal no longer fits your selected time. Try a longer break.</string>
+    <string name="map_area">%1$s · manual area reference</string>
+    <string name="map_pin_notice">Only meals with a saved stall pin appear on the map. Demo meals have no real location yet.</string>
+    <string name="pin_missing">No stall pin yet. Save its actual location to enable directions.</string>
+    <string name="pin_saved">Manually saved stall pin · stored on this device, not field-verified.</string>
+    <string name="meal_details">Details</string>
+    <string name="set_pin">Set stall pin</string>
+    <string name="edit_pin">Edit stall pin</string>
+    <string name="walking_directions">Walking directions</string>
+    <string name="set_pin_title">Set stall location</string>
+    <string name="set_pin_description">Move the map until the crosshair is over the actual stall, then save. This does not use your GPS location.</string>
+    <string name="save_pin">Save stall pin</string>
+    <string name="enter_coordinates">Enter coordinates</string>
+    <string name="coordinates_hint">Paste the actual stall latitude and longitude from your field data. Example format: 13.785, 121.073. Latitude: −85 to 85; longitude: −180 to 180.</string>
+    <string name="latitude">Latitude</string>
+    <string name="longitude">Longitude</string>
+    <string name="map_accessibility">Interactive stall map. Choose a meal below for accessible details and directions.</string>
+    <string name="map_loading">Loading map…</string>
+    <string name="map_load_failed">Map could not load. Check your connection.</string>
     <string name="retry_map">Retry map</string>
+    <string name="no_photo">No photo yet</string>
+    <string name="photo_unavailable">Photo unavailable</string>
+    <string name="retry_photo">Retry photo</string>
+    <string name="meal_photo">Photo of %1$s</string>
+    <string name="drinks_excluded">Meal price only · drinks and extras excluded unless listed.</string>
+    <string name="drink_included">Food combo · drink included in the listed total price.</string>
+    <string name="shared_pin">Shared stall location · maintained by the KANAP team.</string>
+    <string name="shared_map_notice">Stall locations are maintained by the team. Report a wrong pin from meal details.</string>
+    <string name="shared_catalog_notice">Shared KANAP catalog · prices and hours are reported and may change.</string>
     <string name="catalog_refreshing">Refreshing shared meals…</string>
     <string name="catalog_connected">Shared KANAP meal catalog</string>
     <string name="refresh_catalog">Refresh</string>
     <string name="catalog_cached">Showing saved catalog · refresh to check for updates.</string>
     <string name="catalog_loading">Loading shared meals…</string>
     <string name="catalog_failed">Could not load meals. Check your connection and try again.</string>
+    <string name="catalog_empty">No published meals in this area yet. Try another area or check again later.</string>
     <string name="report_title">Report an update</string>
     <string name="report_setup_needed">Browsing stays guest-only. Community reports need a verified email sign-in and team review. Reporting is not available in this preview yet.</string>
     <string name="report_signin_reason">Sign in with your email to submit a report. A reporting account is created if needed. Searching for meals never requires an account.</string>
@@ -124,4 +150,34 @@ Eat until %3$s → Back %4$s</string>
     <string name="report_rate_limit">Too many requests. Please wait before trying again.</string>
     <string name="report_session_expired">Your sign-in expired. Please sign in again.</string>
     <string name="report_request_failed">The request did not complete. Check your connection and try again.</string>
+    <string name="needs_updating">Needs updating</string>
+    <string name="unconfirmed">Unconfirmed</string>
+    <string name="nav_title">Walking directions</string>
+    <string name="nav_permission">Use your location to find a walking route. Browsing meals stays available without it.</string>
+    <string name="nav_location_off">Turn on device Location, then return here.</string>
+    <string name="nav_approximate">Approximate location is enabled. Allow precise location in app permissions to start walking guidance.</string>
+    <string name="nav_waiting">Waiting for a fresh GPS signal within 35 m accuracy. Guidance pauses when the signal is weak.</string>
+    <string name="nav_location_ready">Live location ready · estimated GPS accuracy</string>
+    <string name="nav_accuracy">Accuracy ±%1$d m · updated %2$d s ago</string>
+    <string name="nav_use_location">Use my current location</string>
+    <string name="nav_destination">Stall</string>
+    <string name="nav_setup_needed">Walking routes are not connected yet. You can view the stall pin here; route preview and guidance become available after setup.</string>
+    <string name="nav_calculating">Finding a walking route…</string>
+    <string name="nav_off_route">You may be off the route. Checking your location before recalculating…</string>
+    <string name="nav_route_failed">Could not get a walking route. Check your connection and try again.</string>
+    <string name="nav_no_route">No walking route found near these pins. Check the stall entrance location.</string>
+    <string name="nav_service_unavailable">Walking directions are temporarily unavailable. Please try again later.</string>
+    <string name="nav_rate_limit">Route request limit reached. Please wait before trying again.</string>
+    <string name="nav_too_far">This stall is outside the 10 km walking-route area from your location.</string>
+    <string name="nav_route_summary">%1$d m · about %2$d min walk</string>
+    <string name="nav_remaining">%1$d m remaining · about %2$d min</string>
+    <string name="nav_step_distance">Continue for about %1$d m</string>
+    <string name="nav_next_instruction">Next: %1$s</string>
+    <string name="nav_arrived">You are near the stall. Check the entrance.</string>
+    <string name="nav_start">Start walking</string>
+    <string name="nav_get_route">Preview walking route</string>
+    <string name="nav_stop">Stop</string>
+    <string name="nav_follow">Follow me</string>
+    <string name="nav_explore">Explore map</string>
+    <string name="nav_foreground_notice">Guidance runs while this screen is open. Recheck the route after returning to the app. Routes depend on mapped paths and accessible gates.</string>
 </resources>

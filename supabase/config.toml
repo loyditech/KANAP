@@ -1,0 +1,5 @@
+project_id = "KANAP"
+
+[functions.walking-route]
+# Guest callers send the publishable key; the handler validates it explicitly.
+verify_jwt = false
