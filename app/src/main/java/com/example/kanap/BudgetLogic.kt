@@ -21,6 +21,7 @@ internal fun pesos(centavos: Long): String =
     }
 
 internal enum class MealSort { CHEAPEST, NEAREST, BEST_FIT }
+internal enum class ListingType { MEAL, COMBO, DRINK }
 internal data class SearchArea(val id: String, val name: String, val shortName: String)
 internal val searchAreas = listOf(
     SearchArea("campus", "University main campus", "Campus area"),
@@ -31,13 +32,20 @@ internal data class MealListing(
     val id: String, val name: String, val establishment: String,
     val priceMinor: Long, val teamChecked: Boolean, val sampleDistances: Map<String, Int>,
     val opensAt: Int = 8 * 60, val closesAt: Int = 18 * 60,
+    val location: StallLocation? = null,
+    val photoUrl: String? = null,
+    val listingType: ListingType = ListingType.MEAL,
+    val includesDrink: Boolean = false,
+    val priceStatus: String = if (teamChecked) "verified" else "community_reported",
+    val stallId: String = establishment,
 )
 
-/** UI fixtures, not field-verified listings. Replace through a repository later. */
+/** Demo catalog used when the shared catalog is not configured; stall coordinates are omitted. */
 internal val sampleMeals = listOf(
     MealListing("fishball", "Fishball cup (10 pcs)", "Manong’s Cart", 3000, false, mapOf("campus" to 90, "gate" to 60), 14 * 60, 20 * 60),
     MealListing("egg", "Fried egg + rice", "Ate’s Food Corner", 3500, true, mapOf("campus" to 140, "gate" to 190, "dorms" to 120)),
-    MealListing("hotdog", "Hotdog sandwich + drink", "Manong’s Cart", 4500, true, mapOf("campus" to 90, "gate" to 60), 14 * 60, 20 * 60),
+    MealListing("hotdog", "Hotdog sandwich + drink", "Manong’s Cart", 4500, true, mapOf("campus" to 90, "gate" to 60), 14 * 60, 20 * 60,
+        listingType = ListingType.COMBO, includesDrink = true),
     MealListing("siomai", "Siomai rice", "Ate’s Food Corner", 5000, true, mapOf("campus" to 140, "dorms" to 120), 14 * 60, 20 * 60),
     MealListing("viand", "Rice with viand", "Campus Carinderia", 6500, true, mapOf("campus" to 250, "gate" to 210), 8 * 60, 12 * 60 + 30),
     MealListing("pancit", "Pancit + rice", "Campus Kitchen", 7000, false, mapOf("campus" to 450)),
@@ -56,7 +64,7 @@ internal fun affordableMeals(
         MealSort.BEST_FIT -> compareBy<MealListing> { budgetMinor - it.priceMinor }.then(distance)
     }.thenBy { it.id }
     return meals.filter {
-        it.priceMinor > 0 && it.priceMinor <= budgetMinor && areaId in it.sampleDistances
+        it.listingType != ListingType.DRINK && it.priceMinor > 0 && it.priceMinor <= budgetMinor && areaId in it.sampleDistances
     }.sortedWith(ordering)
 }
 

@@ -93,4 +93,35 @@
 Eat until %3$s → Back %4$s</string>
     <string name="fits_time">Fits your selected break (estimated).</string>
     <string name="does_not_fit_time">This meal no longer fits your selected time. Try a longer break.</string>
+    <string name="retry_map">Retry map</string>
+    <string name="catalog_refreshing">Refreshing shared meals…</string>
+    <string name="catalog_connected">Shared KANAP meal catalog</string>
+    <string name="refresh_catalog">Refresh</string>
+    <string name="catalog_cached">Showing saved catalog · refresh to check for updates.</string>
+    <string name="catalog_loading">Loading shared meals…</string>
+    <string name="catalog_failed">Could not load meals. Check your connection and try again.</string>
+    <string name="report_title">Report an update</string>
+    <string name="report_setup_needed">Browsing stays guest-only. Community reports need a verified email sign-in and team review. Reporting is not available in this preview yet.</string>
+    <string name="report_signin_reason">Sign in with your email to submit a report. A reporting account is created if needed. Searching for meals never requires an account.</string>
+    <string name="report_review_notice">Your report is reviewed by the team before any official price, hours or pin changes.</string>
+    <string name="email">Email address</string>
+    <string name="email_code">Email code</string>
+    <string name="email_code_sent">Enter the code sent to your email. A new account is created if needed.</string>
+    <string name="change_email">Use a different email</string>
+    <string name="send_code">Send sign-in code</string>
+    <string name="verify_code">Verify code</string>
+    <string name="sign_out">Sign out</string>
+    <string name="report_price_changed">Price changed</string>
+    <string name="report_hours_changed">Opening hours changed</string>
+    <string name="report_wrong_pin">Wrong stall location</string>
+    <string name="report_closed">Stall is closed</string>
+    <string name="correct_price">Correct price in pesos</string>
+    <string name="report_details">What did you observe?</string>
+    <string name="report_details_hint">10–1,000 characters. Include when you checked. Avoid personal contact details.</string>
+    <string name="submit_report">Submit for review</string>
+    <string name="report_submitted">Report received · pending team review. The official listing has not changed.</string>
+    <string name="report_duplicate">You already submitted this type of report for this meal today.</string>
+    <string name="report_rate_limit">Too many requests. Please wait before trying again.</string>
+    <string name="report_session_expired">Your sign-in expired. Please sign in again.</string>
+    <string name="report_request_failed">The request did not complete. Check your connection and try again.</string>
 </resources>
