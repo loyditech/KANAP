@@ -26,6 +26,6 @@ private val KanapColors = lightColorScheme(
 
 @Composable
 fun KANAPTheme(content: @Composable () -> Unit) {
-    // Fixed light palette from the reference; device colors cannot introduce violet.
+    // Preserve the brand palette instead of applying dynamic system colors.
     MaterialTheme(colorScheme = KanapColors, typography = Typography, content = content)
 }

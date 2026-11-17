@@ -1,24 +1,18 @@
-*.iml
-.gradle
-/local.properties
-/.idea/caches
-/.idea/libraries
-/.idea/modules.xml
-/.idea/workspace.xml
-/.idea/navEditor.xml
-/.idea/assetWizardSettings.xml
-.DS_Store
-/build
-/captures
-.externalNativeBuild
-.cxx
-
-# IDE and machine-specific state
-/.idea/
-/.kotlin/
+# Android and Gradle build output
+.gradle/
+.kotlin/
 **/build/
 **/.externalNativeBuild/
 **/.cxx/
+captures/
+*.apk
+*.aab
+
+# IDE and machine-specific files
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
 *.hprof
 *.log
 
@@ -27,13 +21,13 @@
 *.keystore
 keystore.properties
 secrets.properties
+local.properties
 .env
 .env.*
 google-services.json
 *service-account*.json
 *serviceAccount*.json
 
-# Generated install packages
-*.apk
-*.aab
-local.properties
+# Supabase CLI state
+supabase/.temp/
+supabase/.branches/
