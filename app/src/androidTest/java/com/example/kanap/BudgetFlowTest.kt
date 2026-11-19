@@ -78,6 +78,7 @@ class BudgetFlowTest {
     @Test fun customDurationIsAppliedOnlyWhenConfirmed() {
         openApp()
         compose.onNodeWithTag("custom_time").performScrollTo().performClick()
+        compose.onNodeWithTag("edit_duration").performClick()
         compose.onNodeWithTag("custom_minutes").performTextReplacement("120")
         capture("custom-time")
         compose.onNodeWithTag("confirm_time").performScrollTo().performClick()
@@ -88,6 +89,7 @@ class BudgetFlowTest {
     @Test fun customDurationCanBeCancelled() {
         openApp()
         compose.onNodeWithTag("custom_time").performScrollTo().performClick()
+        compose.onNodeWithTag("edit_duration").performClick()
         compose.onNodeWithTag("custom_minutes").performTextReplacement("120")
         compose.onNodeWithText("Cancel").performScrollTo().performClick()
         compose.onNodeWithTag("search_button").performClick()
@@ -97,6 +99,7 @@ class BudgetFlowTest {
     @Test fun invalidCustomDurationCannotBeConfirmed() {
         openApp()
         compose.onNodeWithTag("custom_time").performScrollTo().performClick()
+        compose.onNodeWithTag("edit_duration").performClick()
         compose.onNodeWithTag("custom_minutes").performTextReplacement("241")
         compose.onNodeWithTag("confirm_time").assertIsNotEnabled()
     }
@@ -115,7 +118,11 @@ class BudgetFlowTest {
         openApp()
         compose.onNodeWithTag("search_button").performClick()
         compose.onNodeWithTag("meal_egg").performScrollTo().performClick()
-        compose.onNodeWithText("Leave 12:05 PM → Arrive 12:08 PM\nEat until 12:23 PM → Back 12:26 PM").performScrollTo().assertIsDisplayed()
+        capture("details")
+        compose.onNodeWithTag("plan_break").performClick()
+        compose.onNodeWithText("Your break plan").assertIsDisplayed()
+        compose.onNodeWithText("12:26 PM").performScrollTo().assertIsDisplayed()
+        capture("break-plan")
         compose.onNodeWithTag("close_details").performScrollTo().performClick()
         compose.onNodeWithText("Meals within ₱100").assertIsDisplayed()
     }
