@@ -78,8 +78,10 @@ internal fun MealMapScreen(
     budget: Long, area: SearchArea, meals: List<MealListing>, locations: Map<String, StallLocation>,
     openNow: Boolean, withinFive: Boolean, onOpenNow: () -> Unit, onWithinFive: () -> Unit,
     onList: () -> Unit, onBack: () -> Unit, onMeal: (MealListing) -> Unit, onSetPin: (MealListing) -> Unit,
+    userFix: NavigationFix? = null,
 ) {
     var selectedId by rememberSaveable { mutableStateOf(meals.first().id) }
+    var followUser by remember { mutableStateOf(false) }
     val meal = meals.find { it.id == selectedId } ?: meals.first()
     val location = locations[meal.stallId]
     val pins = meals.groupBy { it.stallId }.mapNotNull { (stall, options) ->
@@ -109,7 +111,10 @@ internal fun MealMapScreen(
             }
             Text(stringResource(if (LocalCatalog.current.isDemo) R.string.map_pin_notice else R.string.shared_map_notice), color = KanapMuted, fontSize = 11.sp, lineHeight = 16.sp)
             Box(Modifier.fillMaxWidth().weight(1f).heightIn(min = 160.dp).testTag("meal_map")) {
-                NativeStallMap(pins, location, onMealSelected = { selectedId = it })
+                NativeStallMap(pins, location, onMealSelected = { selectedId = it; followUser = false }, userFix = userFix, followUser = followUser)
+                if (userFix != null) TextButton(onClick = { followUser = !followUser }, modifier = Modifier.align(Alignment.TopEnd).testTag("recenter_user")) {
+                    Text(if (followUser) "Following you" else "My location")
+                }
             }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 meals.forEach { option ->
@@ -121,13 +126,17 @@ internal fun MealMapScreen(
             Surface(color = Color.White, shape = MaterialTheme.shapes.large) {
                 Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FoodPhoto(meal, Modifier.size(56.dp), compact = true)
+                        if (meal.photoUrl != null) FoodPhoto(meal, Modifier.size(56.dp), compact = true)
                         Column(Modifier.weight(1f)) {
                             Text(meal.name, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                             Text(meal.establishment, fontSize = 12.sp, color = KanapMuted)
                         }
-                        Text(pesos(meal.priceMinor), fontWeight = FontWeight.Bold, color = KanapOrange, fontSize = 21.sp)
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(pesos(meal.priceMinor), fontWeight = FontWeight.Bold, color = KanapInk, fontSize = 21.sp)
+                            Text(stringResource(R.string.money_left, pesos(budget - meal.priceMinor)), color = KanapGreen, fontSize = 11.sp)
+                        }
                     }
+                    Text(stringResource(R.string.walk_distance, walkingMinutes(meal.sampleDistances.getValue(area.id)), meal.sampleDistances.getValue(area.id)), color = KanapMuted, fontSize = 11.sp)
                     Text(stringResource(if (location == null) R.string.pin_missing else if (LocalCatalog.current.isDemo) R.string.pin_saved else R.string.shared_pin),
                         color = KanapMuted, fontSize = 11.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
