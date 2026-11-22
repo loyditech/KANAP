@@ -263,14 +263,8 @@ private fun HowItWorks(onContinue: () -> Unit) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             TextButton(onClick = onContinue, modifier = Modifier.testTag("skip_intro")) { Text(stringResource(R.string.skip)) }
         }
-    }, footer = {
-        Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(20.dp, 6.dp).background(KanapOrange, CircleShape))
-            repeat(2) { Spacer(Modifier.width(5.dp)); Box(Modifier.size(6.dp).background(KanapBorder, CircleShape)) }
-        }
-        PrimaryAction(stringResource(R.string.get_started), onContinue, "get_started")
-    }) {
+    },
+        footer={PrimaryAction(stringResource(R.string.get_started), onContinue, "get_started") }) {
         Text(stringResource(R.string.intro_title), fontSize = 26.sp, fontWeight = FontWeight.Bold)
         Text(stringResource(R.string.intro_description), color = KanapMuted, fontSize = 14.sp, lineHeight = 21.sp)
         val titles = listOf(R.string.intro_step_one, R.string.intro_step_two, R.string.intro_step_three)
