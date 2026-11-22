@@ -54,24 +54,18 @@ import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.PropertyFactory.*
 import org.json.JSONArray
 import org.json.JSONObject
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.semantics.Role
 
 // Initial viewport only: not the user's GPS location or a stall coordinate.
 private val pilotViewport = StallLocation(13.785, 121.073)
 private const val MAP_STYLE = "https://tiles.openfreemap.org/styles/positron"
 internal data class MealPin(val mealId: String, val location: StallLocation, val label: String, val selected: Boolean)
-
-@Composable
-internal fun MealViewSwitch(isMap: Boolean, onChange: (Boolean) -> Unit) {
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-        listOf(false, true).forEachIndexed { index, map ->
-            SegmentedButton(selected = isMap == map, onClick = { onChange(map) },
-                shape = SegmentedButtonDefaults.itemShape(index, 2),
-                modifier = Modifier.heightIn(min = 48.dp).testTag(if (map) "view_map" else "view_list")) {
-                Text(stringResource(if (map) R.string.map else R.string.list))
-            }
-        }
-    }
-}
 
 @Composable
 internal fun MealMapScreen(
@@ -93,21 +87,11 @@ internal fun MealMapScreen(
     Scaffold(containerColor = KanapCream) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onBack) { Text(stringResource(R.string.back)) }
-                Column {
-                    Text(stringResource(R.string.results_title, pesos(budget)), fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                    Text(stringResource(R.string.map_area, area.shortName), color = KanapMuted, fontSize = 11.sp)
-                }
-            }
+            Header(stringResource(R.string.results_title, pesos(budget)), stringResource(R.string.map_area, area.shortName), onBack)
             MealViewSwitch(true) { if (!it) onList() }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = openNow, onClick = onOpenNow,
-                    label = { Text(stringResource(R.string.open_now), fontSize = 12.sp) },
-                    modifier = Modifier.heightIn(min = 48.dp).testTag("filter_open"))
-                FilterChip(selected = withinFive, onClick = onWithinFive,
-                    label = { Text(stringResource(R.string.five_min_walk), fontSize = 12.sp) },
-                    modifier = Modifier.heightIn(min = 48.dp).testTag("filter_walk"))
+                ToggleChip(stringResource(R.string.open_now), openNow, onOpenNow, "filter_open")
+                ToggleChip(stringResource(R.string.five_min_walk), withinFive, onWithinFive, "filter_walk")
             }
             Text(stringResource(if (LocalCatalog.current.isDemo) R.string.map_pin_notice else R.string.shared_map_notice), color = KanapMuted, fontSize = 11.sp, lineHeight = 16.sp)
             Box(Modifier.fillMaxWidth().weight(1f).heightIn(min = 160.dp).testTag("meal_map")) {
@@ -136,7 +120,11 @@ internal fun MealMapScreen(
                             Text(stringResource(R.string.money_left, pesos(budget - meal.priceMinor)), color = KanapGreen, fontSize = 11.sp)
                         }
                     }
-                    Text(stringResource(R.string.walk_distance, walkingMinutes(meal.sampleDistances.getValue(area.id)), meal.sampleDistances.getValue(area.id)), color = KanapMuted, fontSize = 11.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        AppIcon("walk", KanapOrange, Modifier.size(14.dp))
+                        Text(stringResource(R.string.walk_distance, walkingMinutes(meal.sampleDistances.getValue(area.id)),
+                            meal.sampleDistances.getValue(area.id)), color = KanapOrange, fontSize = 11.sp)
+                    }
                     Text(stringResource(if (location == null) R.string.pin_missing else if (LocalCatalog.current.isDemo) R.string.pin_saved else R.string.shared_pin),
                         color = KanapMuted, fontSize = 11.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -154,6 +142,37 @@ internal fun MealMapScreen(
     }
 }
 
+// Remembers the last position so the thumb slides when the screen switches between list and map.
+private var lastViewWasMap = false
+
+@Composable
+internal fun MealViewSwitch(isMap: Boolean, onChange: (Boolean) -> Unit) {
+    var shown by remember { mutableStateOf(lastViewWasMap) }
+    LaunchedEffect(isMap) { shown = isMap; lastViewWasMap = isMap }
+    val progress by animateFloatAsState(if (shown) 1f else 0f, tween(250), label = "viewSwitch")
+
+    BoxWithConstraints(Modifier.fillMaxWidth().height(56.dp)
+        .background(KanapSubtle, RoundedCornerShape(28.dp)).padding(4.dp)) {
+        val segment = maxWidth / 2
+        // White sliding thumb
+        Box(Modifier.offset(x = segment * progress).width(segment).fillMaxHeight()
+            .shadow(2.dp, RoundedCornerShape(24.dp)).background(Color.White, RoundedCornerShape(24.dp)))
+        Row(Modifier.fillMaxSize()) {
+            listOf(false, true).forEach { map ->
+                val selected = isMap == map
+                Row(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(24.dp))
+                    .selectable(selected = selected, onClick = { onChange(map) }, role = Role.RadioButton)
+                    .testTag(if (map) "view_map" else "view_list"),
+                    horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                    AppIcon(if (map) "map" else "list", if (selected) KanapInk else KanapMuted, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(if (map) R.string.map else R.string.list), fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold, color = if (selected) KanapInk else KanapMuted)
+                }
+            }
+        }
+    }
+}
 @Composable
 internal fun DirectionsButton(location: StallLocation?) {
     var open by rememberSaveable(location) { mutableStateOf(false) }

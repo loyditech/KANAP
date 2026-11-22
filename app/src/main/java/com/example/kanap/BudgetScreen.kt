@@ -40,13 +40,90 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.kanap.ui.theme.*
-
+import androidx.compose.ui.unit.Dp
 import android.app.TimePickerDialog
 import java.util.Calendar
 import java.util.TimeZone
 import kotlinx.coroutines.delay
 import androidx.core.content.edit
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 
+
+/** Price status pill (Verified / Community-reported / Needs updating). */
+@Composable
+private fun StatusBadge(status: String, teamChecked: Boolean) {
+    val (bg, fg) = when (status) {
+        "verified" -> KanapGreenTint to KanapGreen
+        "community_reported" -> KanapBlueTint to KanapBlue
+        else -> KanapAmberTint to KanapAmber
+    }
+    Surface(color = bg, shape = RoundedCornerShape(10.dp)) {
+        Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            AppIcon(if (teamChecked) "check" else "people", fg, Modifier.size(14.dp))
+            Text(stringResource(when (status) { "verified" -> R.string.verified
+                "community_reported" -> R.string.community_reported; else -> R.string.needs_updating }),
+                color = fg, fontSize = 12.sp)
+        }
+    }
+}
+
+/** Icon + muted label + content, used inside the meal details card. */
+@Composable
+private fun DetailRow(icon: String, label: String, content: @Composable ColumnScope.() -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        AppIcon(icon, KanapOrange, Modifier.padding(top = 2.dp).size(20.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(label, color = KanapMuted, fontSize = 12.sp)
+            content()
+        }
+    }
+}
+private class PlanStep(val time: Int, val title: String, val detail: String)
+
+@Composable
+private fun PlanBanner(title: String, subtitle: String?, ok: Boolean) {
+    val fg = if (ok) KanapGreen else KanapAmber
+    Surface(color = if (ok) KanapGreenTint else KanapAmberTint, shape = RoundedCornerShape(16.dp)) {
+        Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            AppIcon("check", fg, Modifier.size(24.dp))
+            Column {
+                Text(title, color = fg, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                if (subtitle != null) Text(subtitle, color = fg, fontSize = 12.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlanTimeline(steps: List<PlanStep>) {
+    Surface(color = Color.White, shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, KanapBorder)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+            steps.forEachIndexed { index, step ->
+                val last = index == steps.lastIndex
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(clockLabel(step.time), color = KanapOrange, fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.sp, modifier = Modifier.width(68.dp))
+                    Box(Modifier.width(12.dp).fillMaxHeight()) {
+                        if (!last) Box(Modifier.align(Alignment.TopCenter).padding(top = 8.dp).width(2.dp)
+                            .fillMaxHeight().background(KanapBorder))
+                        Box(Modifier.align(Alignment.TopCenter).padding(top = 3.dp).size(10.dp)
+                            .background(KanapOrange, CircleShape))
+                    }
+                    Column(Modifier.weight(1f).padding(bottom = if (last) 0.dp else 18.dp)) {
+                        Text(step.title, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text(step.detail, color = KanapMuted, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+    }
+}
 
 /** Overrides keep previews and UI tests independent of preferences and the wall clock. */
 @Composable
@@ -227,6 +304,7 @@ private fun StepLabel(number: Int, label: String, optional: Boolean = false) {
     }
 }
 
+/** Plain pill used for budget and time choices (no check mark, as in the design). */
 @Composable
 private fun Choice(label: String, chosen: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Surface(onClick = onClick, shape = RoundedCornerShape(24.dp),
@@ -234,6 +312,55 @@ private fun Choice(label: String, chosen: Boolean, onClick: () -> Unit, modifier
         border = if (chosen) null else BorderStroke(1.dp, KanapBorder),
         modifier = modifier.heightIn(min = 48.dp).semantics { selected = chosen; role = Role.RadioButton }) {
         Box(Modifier.padding(horizontal = 8.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
+            Text(label, fontSize = 12.sp, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+/** Track with a white thumb that slides to the selected option (same look as List / Map). */
+@Composable
+private fun SlidingToggle(
+    options: List<String>, selectedIndex: Int, onSelect: (Int) -> Unit, tags: List<String>,
+    modifier: Modifier = Modifier,
+) {
+    val position by animateFloatAsState(selectedIndex.toFloat(), tween(250), label = "slidingToggle")
+    BoxWithConstraints(modifier.fillMaxWidth().height(56.dp)
+        .background(KanapSubtle, RoundedCornerShape(28.dp)).padding(4.dp)) {
+        val segment = maxWidth / options.size
+        Box(Modifier.offset(x = segment * position).width(segment).fillMaxHeight()
+            .shadow(2.dp, RoundedCornerShape(24.dp)).background(Color.White, RoundedCornerShape(24.dp)))
+        Row(Modifier.fillMaxSize()) {
+            options.forEachIndexed { index, label ->
+                val selected = index == selectedIndex
+                Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(24.dp))
+                    .selectable(selected = selected, onClick = { onSelect(index) }, role = Role.RadioButton)
+                    .testTag(tags[index]), contentAlignment = Alignment.Center) {
+                    Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                        color = if (selected) KanapInk else KanapMuted)
+                }
+            }
+        }
+    }
+}
+
+
+
+/** Pill with a check mark when selected. Used for the sort row and the filter chips. */
+@Composable
+private fun CheckChip(
+    label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier,
+    horizontalPadding: Dp = 8.dp,
+) {
+    Surface(
+        onClick = onClick, shape = RoundedCornerShape(24.dp),
+        color = if (selected) KanapOrange else Color.White,
+        contentColor = if (selected) Color.White else KanapInk,
+        border = if (selected) null else BorderStroke(1.dp, KanapBorder),
+        modifier = modifier.heightIn(min = 48.dp).semantics { this.selected = selected; role = Role.RadioButton },
+    ) {
+        Row(Modifier.padding(horizontal = horizontalPadding), horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically) {
+            if (selected) { AppIcon("check", Color.White, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)) }
             Text(label, fontSize = 12.sp, textAlign = TextAlign.Center)
         }
     }
@@ -329,8 +456,9 @@ private fun BudgetHome(
     }
 }
 
+/** Shared by the list screen and the map screen (MealMapScreen.kt). */
 @Composable
-private fun Header(title: String, subtitle: String, onBack: () -> Unit) {
+internal fun Header(title: String, subtitle: String, onBack: () -> Unit) {
     val backLabel = stringResource(R.string.back)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onBack, modifier = Modifier.size(48.dp).semantics { contentDescription = backLabel }) {
@@ -359,7 +487,7 @@ private fun MealResults(
         return
     }
     val subtitle = if (available != null && meals.isNotEmpty()) stringResource(R.string.fits_break, available, area.shortName)
-        else pluralStringResource(R.plurals.results_count, meals.size, meals.size, area.shortName)
+    else pluralStringResource(R.plurals.results_count, meals.size, meals.size, area.shortName)
     Page(header = { Header(stringResource(R.string.results_title, pesos(budget)), subtitle, onBack) },
         footer = { if (meals.isEmpty()) Notice(stringResource(R.string.pilot_coverage),
             MaterialTheme.colorScheme.surfaceVariant, KanapMuted, "map") }) {
@@ -373,18 +501,14 @@ private fun MealResults(
             MealViewSwitch(false, onViewChange)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 MealSort.entries.forEach { item ->
-                    Choice(stringResource(when (item) { MealSort.CHEAPEST -> R.string.cheapest
+                    CheckChip(stringResource(when (item) { MealSort.CHEAPEST -> R.string.cheapest
                         MealSort.NEAREST -> R.string.nearest; MealSort.BEST_FIT -> R.string.best_fit }),
                         sort == item, { onSort(item) }, Modifier.weight(1f).testTag("sort_${item.name}"))
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilterChip(selected = openNow, onClick = onOpenNow, label = { Text(stringResource(R.string.open_now), fontSize = 12.sp) },
-                    modifier = Modifier.heightIn(min = 48.dp).testTag("filter_open"),
-                    colors = filterColors())
-                FilterChip(selected = withinFive, onClick = onWithinFive,
-                    label = { Text(stringResource(R.string.five_min_walk), fontSize = 12.sp) },
-                    modifier = Modifier.heightIn(min = 48.dp).testTag("filter_walk"), colors = filterColors())
+                ToggleChip(stringResource(R.string.open_now), openNow, onOpenNow, "filter_open")
+                ToggleChip(stringResource(R.string.five_min_walk), withinFive, onWithinFive, "filter_walk")
             }
             if (sort == MealSort.BEST_FIT) Text(stringResource(R.string.best_fit_explanation), color = KanapMuted, fontSize = 11.sp)
             meals.forEach { meal -> MealCard(meal, budget, area.id, now) { onMeal(meal) } }
@@ -393,23 +517,33 @@ private fun MealResults(
     }
 }
 
+/** Filter chip with a check mark when selected. Shared by the list screen and the map screen. */
 @Composable
-private fun filterColors() = FilterChipDefaults.filterChipColors(
-    containerColor = Color.White, selectedContainerColor = KanapOrange,
-    selectedLabelColor = Color.White, labelColor = KanapInk)
+internal fun ToggleChip(label: String, selected: Boolean, onClick: () -> Unit, tag: String) {
+    CheckChip(label, selected, onClick, Modifier.testTag(tag), horizontalPadding = 14.dp)
+}
 
 @Composable
-private fun OpeningStatus(meal: MealListing, now: Int) {
+private fun OpeningStatus(meal: MealListing, now: Int, size: Int = 10) {
     val remaining = minutesUntilClose(meal, now)
     val label = when {
         remaining == null -> stringResource(R.string.opens_at, clockLabel(meal.opensAt))
         remaining <= 30 -> stringResource(R.string.closing_at, clockLabel(meal.closesAt))
         else -> stringResource(R.string.open_until, clockLabel(meal.closesAt))
     }
-    val color = if (remaining == null) KanapMuted else if (remaining <= 30) KanapOrange else KanapGreen
+    val color = if (remaining == null) KanapMuted else if (remaining <= 30) KanapAmber else KanapGreen
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(5.dp).background(color, CircleShape))
-        Text(label, color = color, fontSize = 10.sp)
+        Text(label, color = color, fontSize = size.sp)
+    }
+}
+
+/** Walk icon + "~3 min walk · 140 m" label. */
+@Composable
+private fun WalkLabel(minutes: Int, distance: Int, size: Int = 10) {
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        AppIcon("walk", KanapOrange, Modifier.size((size + 4).dp))
+        Text(stringResource(R.string.walk_distance, minutes, distance), fontSize = size.sp, color = KanapOrange)
     }
 }
 
@@ -424,10 +558,18 @@ private fun MealCard(meal: MealListing, budget: Long, areaId: String, now: Int, 
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(meal.name, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                     Text(meal.establishment, color = KanapMuted, fontSize = 12.sp)
-                    Surface(color = if (meal.priceStatus == "verified") KanapGreenTint else if (meal.priceStatus == "community_reported") KanapBlueTint else KanapPeach, shape = RoundedCornerShape(10.dp)) {
+                    Surface(color = when (meal.priceStatus) {
+                        "verified" -> KanapGreenTint
+                        "community_reported" -> KanapBlueTint
+                        else -> KanapAmberTint
+                    }, shape = RoundedCornerShape(10.dp)) {
                         Row(Modifier.padding(horizontal = 6.dp, vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp),
                             verticalAlignment = Alignment.CenterVertically) {
-                            val color = if (meal.priceStatus == "verified") KanapGreen else if (meal.priceStatus == "community_reported") KanapBlue else KanapOrange
+                            val color = when (meal.priceStatus) {
+                                "verified" -> KanapGreen
+                                "community_reported" -> KanapBlue
+                                else -> KanapAmber
+                            }
                             AppIcon(if (meal.teamChecked) "check" else "people", color, Modifier.size(12.dp))
                             Text(stringResource(when (meal.priceStatus) { "verified" -> R.string.verified; "community_reported" -> R.string.community_reported; "needs_updating" -> R.string.needs_updating; else -> R.string.unconfirmed }),
                                 color = color, fontSize = 10.sp)
@@ -442,7 +584,7 @@ private fun MealCard(meal: MealListing, budget: Long, areaId: String, now: Int, 
             }
             HorizontalDivider(color = KanapBorder)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(stringResource(R.string.walk_distance, walkingMinutes(distance), distance), fontSize = 10.sp, color = KanapOrange)
+                WalkLabel(walkingMinutes(distance), distance)
                 OpeningStatus(meal, now)
             }
 
@@ -452,7 +594,7 @@ private fun MealCard(meal: MealListing, budget: Long, areaId: String, now: Int, 
 
 @Composable
 private fun EmptyContent(budget: Long, area: SearchArea, filtersActive: Boolean,
-    onTryBudget: () -> Unit, onBack: () -> Unit, onClearFilters: () -> Unit) {
+                         onTryBudget: () -> Unit, onBack: () -> Unit, onClearFilters: () -> Unit) {
     val cheapest = LocalCatalog.current.meals.filter { area.id in it.sampleDistances }.minOfOrNull { it.priceMinor }
     val belowCheapest = cheapest != null && budget < cheapest
     Column(Modifier.fillMaxWidth().padding(top = 60.dp), horizontalAlignment = Alignment.CenterHorizontally,
@@ -475,7 +617,7 @@ private fun EmptyContent(budget: Long, area: SearchArea, filtersActive: Boolean,
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CustomTimeSheet(initialDuration: Int, initialDeadline: Int, now: Int,
-    onDismiss: () -> Unit, onConfirm: (Int, Int) -> Unit) {
+                            onDismiss: () -> Unit, onConfirm: (Int, Int) -> Unit) {
     var backBy by rememberSaveable { mutableStateOf(initialDuration == -1) }
     var minutesText by rememberSaveable { mutableStateOf((if (initialDuration > 0) initialDuration else 120).toString()) }
     var deadline by rememberSaveable { mutableIntStateOf(initialDeadline) }
@@ -489,11 +631,11 @@ private fun CustomTimeSheet(initialDuration: Int, initialDeadline: Int, now: Int
             .padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource(R.string.time_sheet_title), fontSize = 21.sp, fontWeight = FontWeight.Bold)
             Text(stringResource(R.string.time_sheet_description), fontSize = 12.sp, lineHeight = 18.sp, color = KanapMuted)
-            Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(24.dp)),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Choice(stringResource(R.string.duration), !backBy, { backBy = false }, Modifier.weight(1f).testTag("duration_mode"))
-                Choice(stringResource(R.string.back_by), backBy, { backBy = true }, Modifier.weight(1f).testTag("deadline_mode"))
-            }
+            SlidingToggle(
+                options = listOf(stringResource(R.string.duration), stringResource(R.string.back_by)),
+                selectedIndex = if (backBy) 1 else 0,
+                onSelect = { backBy = it == 1 },
+                tags = listOf("duration_mode", "deadline_mode"))
             if (backBy) {
                 OutlinedButton(onClick = {
                     TimePickerDialog(context, { _, hour, minute -> deadline = hour * 60 + minute },
@@ -548,7 +690,7 @@ private fun durationLabel(minutes: Int): String = if (minutes > 0 && minutes % 6
 
 @Composable
 private fun MealDetails(meal: MealListing, areaId: String, now: Int, available: Int?, budget: Long,
-    location: StallLocation? = null, onSetPin: () -> Unit = {}, onReport: () -> Unit = {}, onDismiss: () -> Unit) {
+                        location: StallLocation? = null, onSetPin: () -> Unit = {}, onReport: () -> Unit = {}, onDismiss: () -> Unit) {
     var plan by rememberSaveable { mutableStateOf(false) }
     val distance = meal.sampleDistances.getValue(areaId)
     val walk = walkingMinutes(distance)
@@ -558,27 +700,40 @@ private fun MealDetails(meal: MealListing, areaId: String, now: Int, available: 
         Page(header = { Header(if (plan) "Your break plan" else "Meal details", meal.establishment,
             { if (plan) plan = false else onDismiss() }) }, footer = {
             DirectionsButton(location)
-            if (!plan) OutlinedButton(onClick = { plan = true }, modifier = Modifier.fillMaxWidth().testTag("plan_break")) { Text("Plan my break") }
+            if (!plan) OutlinedButton(onClick = { plan = true }, shape = RoundedCornerShape(26.dp),
+                border = BorderStroke(1.dp, KanapOrange),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = KanapOrange),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("plan_break")) {
+                Text("Plan my break", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            }
         }) {
             if (plan) {
+                val roundTrip = walk * 2 + 15
                 val fits = available != null && fitsTime(meal, walk, now, available)
-                Notice(if (fits) "Fits your $available min break · back by ${clockLabel(now + walk * 2 + 15)}" else "Estimated round trip: ${walk * 2 + 15} min",
-                    if (fits) KanapGreenTint else KanapPeach, if (fits) KanapGreen else KanapOrange, "check")
-                Surface(color = Color.White, shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, KanapBorder)) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                        listOf(Triple(now, "Leave now", "Walk ~$walk min (estimate)"),
-                            Triple(now + walk, "Arrive at ${meal.establishment}", "Check the stall is open"),
-                            Triple(now + walk, "Order and eat", "About 15 min · ${pesos(meal.priceMinor)}"),
-                            Triple(now + walk + 15, "Walk back", "Walk ~$walk min (estimate)"),
-                            Triple(now + walk * 2 + 15, "Back at your starting point", "Allow extra time for queues")
-                        ).forEach { (time, title, detail) ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Text(clockLabel(time), color = KanapOrange, fontSize = 12.sp, modifier = Modifier.width(76.dp))
-                                Column { Text(title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp); Text(detail, color = KanapMuted, fontSize = 12.sp) }
-                            }
-                        }
-                    }
-                }
+                val spare = available?.minus(roundTrip)
+                PlanBanner(
+                    title = when {
+                        fits -> "Fits your $available min break"
+                        available != null -> "May not fit your $available min break"
+                        else -> "Estimated round trip: $roundTrip min"
+                    },
+                    subtitle = when {
+                        fits && spare != null -> "Back by ${clockLabel(now + roundTrip)}, $spare min before your deadline"
+                        available != null -> "Estimated round trip: $roundTrip min"
+                        else -> "Back by ${clockLabel(now + roundTrip)}"
+                    },
+                    ok = fits || available == null)
+                val arrival = if (minutesUntilClose(meal, now + walk) == null) "Opens at ${clockLabel(meal.opensAt)}"
+                else "Open until ${clockLabel(meal.closesAt)}"
+                PlanTimeline(listOf(
+                    PlanStep(now, "Leave now", "Walk ~$walk min (estimate)"),
+                    PlanStep(now + walk, "Arrive at ${meal.establishment}", arrival),
+                    PlanStep(now + walk, "Order and eat", "About 15 min, ${pesos(meal.priceMinor)}"),
+                    PlanStep(now + walk + 15, "Walk back", "~$walk min (estimate)"),
+                    PlanStep(now + roundTrip, if (areaId == "gps") "Back where you started" else "Back at school",
+                        if (available != null) "Deadline is ${clockLabel(now + available)}" else "Allow extra time for queues")))
+                Text("Based on estimated walk times and reported opening hours. Real times may differ.",
+                    color = KanapMuted, fontSize = 12.sp, lineHeight = 18.sp)
             } else {
                 if (meal.photoUrl != null) FoodPhoto(meal, Modifier.fillMaxWidth().height(180.dp))
                 Text(meal.name, fontWeight = FontWeight.Bold, fontSize = 25.sp)
@@ -590,24 +745,28 @@ private fun MealDetails(meal: MealListing, areaId: String, now: Int, available: 
                         Column(horizontalAlignment = Alignment.End) { Text("From your ${pesos(budget)}", color = KanapMuted, fontSize = 12.sp); Text("${pesos(budget - meal.priceMinor)} left", color = KanapGreen, fontWeight = FontWeight.Bold, fontSize = 20.sp) }
                     }
                 }
-                Text(stringResource(when(meal.priceStatus) { "verified" -> R.string.verified; "community_reported" -> R.string.community_reported; else -> R.string.needs_updating }), color = KanapGreen, fontSize = 12.sp)
+                StatusBadge(meal.priceStatus, meal.teamChecked)
                 Surface(color = Color.White, shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, KanapBorder)) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("Location", color = KanapMuted, fontSize = 12.sp)
-                        Text(location?.coordinateText() ?: "Stall location has not been verified", fontSize = 14.sp)
+                        DetailRow("pin", "Location") {
+                            Text(location?.coordinateText() ?: "Stall location has not been verified", fontSize = 14.sp)
+                        }
                         HorizontalDivider(color = KanapBorder)
-                        Text("Hours today", color = KanapMuted, fontSize = 12.sp)
-                        Text("${clockLabel(meal.opensAt)} – ${clockLabel(meal.closesAt)}", fontSize = 14.sp)
-                        OpeningStatus(meal, now)
+                        DetailRow("clock", "Hours today") {
+                            Text("${clockLabel(meal.opensAt)} – ${clockLabel(meal.closesAt)}", fontSize = 14.sp)
+                            OpeningStatus(meal, now, 12)
+                        }
                         HorizontalDivider(color = KanapBorder)
-                        Text("Getting there", color = KanapMuted, fontSize = 12.sp)
-                        Text(stringResource(R.string.walk_distance, walk, distance), fontSize = 14.sp)
+                        DetailRow("walk", "Getting there") {
+                            Text(stringResource(R.string.walk_distance, walk, distance), fontSize = 14.sp)
+                        }
                     }
                 }
                 if (LocalCatalog.current.isDemo) TextButton(onClick = onSetPin, modifier = Modifier.testTag("detail_set_pin")) { Text(if (location == null) "Set demo stall pin" else "Edit demo stall pin") }
                 TextButton(onClick = onReport, modifier = Modifier.testTag("report_meal")) { Text(stringResource(R.string.report_title)) }
             }
-            Text(stringResource(R.string.area_distance_note), color = KanapMuted, fontSize = 11.sp)
+            Text(stringResource(R.string.price_notice), color = KanapMuted, fontSize = 11.sp, lineHeight = 16.sp,
+                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
             SampleNotice()
             TextButton(onClick = onDismiss, modifier = Modifier.testTag("close_details")) { Text(stringResource(R.string.close)) }
         }
@@ -725,6 +884,13 @@ internal fun AppIcon(kind: String, tint: Color, modifier: Modifier = Modifier) {
             "map" -> { line(.12f, .2f, .12f, .85f); line(.38f, .1f, .38f, .75f); line(.65f, .23f, .65f, .88f); line(.9f, .1f, .9f, .75f); line(.12f, .2f, .38f, .1f); line(.38f, .1f, .65f, .23f); line(.65f, .23f, .9f, .1f) }
             "check" -> { drawCircle(tint, w * .4f, Offset(w / 2, h / 2), style = Stroke(stroke)); line(.3f, .5f, .45f, .65f); line(.45f, .65f, .72f, .35f) }
             "people" -> { drawCircle(tint, w * .13f, Offset(w * .35f, h * .28f), style = Stroke(stroke)); drawCircle(tint, w * .11f, Offset(w * .72f, h * .33f), style = Stroke(stroke)); drawArc(tint, 180f, 180f, false, Offset(w * .08f, h * .53f), Size(w * .55f, h * .6f), style = Stroke(stroke)); drawArc(tint, 180f, 180f, false, Offset(w * .5f, h * .58f), Size(w * .4f, h * .45f), style = Stroke(stroke)) }
+            "walk" -> {
+                drawCircle(tint, w * .09f, Offset(w * .52f, h * .14f))          // head
+                line(.50f, .26f, .46f, .56f)                                      // torso
+                line(.50f, .32f, .30f, .46f); line(.50f, .32f, .70f, .44f)       // arms
+                line(.46f, .56f, .30f, .88f); line(.46f, .56f, .68f, .88f)       // legs
+            }
+            "clock" -> { drawCircle(tint, w * .4f, Offset(w / 2, h / 2), style = Stroke(stroke)); line(.5f, .28f, .5f, .5f); line(.5f, .5f, .66f, .6f) }
             else -> { drawCircle(tint, w * .4f, Offset(w / 2, h / 2), style = Stroke(stroke)); line(.5f, .45f, .5f, .7f); drawCircle(tint, stroke / 2, Offset(w * .5f, h * .28f)) }
         }
     }
