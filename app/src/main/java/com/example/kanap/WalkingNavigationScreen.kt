@@ -25,11 +25,16 @@ import kotlin.math.max
 internal fun WalkingNavigationScreen(destination: StallLocation, onDismiss: () -> Unit) {
     val (gps, requestLocation) = rememberNavigationLocation()
     val settings = remember {
-        if (BuildConfig.SUPABASE_URL.isBlank()) null else SupabaseSettings(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+        if (BuildConfig.SUPABASE_URL.isBlank() || BuildConfig.SUPABASE_PUBLISHABLE_KEY.isBlank()) null else SupabaseSettings(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_PUBLISHABLE_KEY)
     }
-    val api = remember(settings) { settings?.let { WalkingRouteApi(it) } }
-    WalkingNavigationContent(destination, gps, requestLocation,
-        api?.let { service -> { a, b -> service.route(a, b) } }, onDismiss)
+    val api = remember(settings) { WalkingRouteApi(settings) }
+    var allowed by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(settings != null) }
+    if (!allowed) {
+        AlertDialog(onDismissRequest = onDismiss, title = { Text("Find a walking route?") },
+            text = { Text("KANAP shares your current coordinates and the stall pin with FOSSGIS to find a walking path. The service logs route requests.") },
+            confirmButton = { TextButton(onClick = { allowed = true }) { Text("Show route") } },
+            dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
+    } else WalkingNavigationContent(destination, gps, requestLocation, api::route, onDismiss)
 }
 
 /** UI state is independent of the provider and GPS hardware for emulator route simulation. */
@@ -39,6 +44,8 @@ internal fun WalkingNavigationContent(
     loadRoute: (suspend (StallLocation, StallLocation) -> WalkingRoute)?, onDismiss: () -> Unit,
     elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
 ) {
+    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+    var linkFailed by remember { mutableStateOf(false) }
     var route by remember { mutableStateOf<WalkingRoute?>(null) }
     var origin by remember { mutableStateOf<StallLocation?>(null) }
     var progress by remember { mutableStateOf<RouteProgress?>(null) }
@@ -75,6 +82,13 @@ internal fun WalkingNavigationContent(
                     else -> R.string.nav_route_failed
                 }
             } finally { loading = false }
+        }
+    }
+    var previewRequested by remember(destination) { mutableStateOf(false) }
+    LaunchedEffect(destination, gps.usable, loadRoute != null) {
+        if (!previewRequested && gps.usable && loadRoute != null) {
+            previewRequested = true
+            fetchRoute(false)
         }
     }
     LaunchedEffect(gps.foreground) {
@@ -143,7 +157,7 @@ internal fun WalkingNavigationContent(
                     if (!active) Column(Modifier.heightIn(max = 110.dp).verticalScroll(rememberScrollState())) {
                         currentRoute.steps.forEachIndexed { i, step -> Text("${i + 1}. ${step.instruction}", fontSize = 12.sp) }
                     }
-                    Text("© openrouteservice · © OpenStreetMap contributors", fontSize = 10.sp, color = KanapMuted)
+                    Text(currentRoute.attribution.ifBlank { "© openrouteservice · © OpenStreetMap contributors" }, fontSize = 10.sp, color = KanapMuted)
                 }
                 if (active) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -164,6 +178,12 @@ internal fun WalkingNavigationContent(
                         Text(stringResource(if (currentRoute != null && freshOrigin && !arrived) R.string.nav_start else R.string.nav_get_route))
                     }
                 }
+                Row {
+                    if (currentRoute?.attribution?.startsWith("FOSSGIS") == true) TextButton(onClick = {
+                        linkFailed = runCatching { uriHandler.openUri("https://www.openstreetmap.org/fixthemap") }.isFailure
+                    }) { Text("Fix the map") }
+                }
+                if (linkFailed) Text("No app available to open this link.", fontSize = 12.sp)
                 Text(stringResource(R.string.nav_foreground_notice), color = KanapMuted, fontSize = 10.sp)
             }
         }
