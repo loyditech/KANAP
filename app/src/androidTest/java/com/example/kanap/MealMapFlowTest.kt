@@ -50,6 +50,7 @@ class MealMapFlowTest {
         compose.onNodeWithTag("confirm_coordinates").performClick()
         compose.onNodeWithTag("walking_directions").assertIsEnabled()
         compose.onNodeWithTag("walking_directions").performClick()
+        if (BuildConfig.SUPABASE_URL.isBlank()) compose.onNodeWithText("Show route").performClick()
         compose.onNodeWithTag("navigation_map").assertIsDisplayed()
         compose.onNodeWithTag("close_navigation").performClick()
         compose.onNodeWithTag("view_list").performClick()
