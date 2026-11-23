@@ -67,6 +67,29 @@ private val pilotViewport = StallLocation(13.785, 121.073)
 private const val MAP_STYLE = "https://tiles.openfreemap.org/styles/positron"
 internal data class MealPin(val mealId: String, val location: StallLocation, val label: String, val selected: Boolean)
 
+internal val canteenEntrance = StallLocation(13.784187811482852, 121.07499871675418)
+
+internal fun pinLabel(point: StallLocation, stalls: Int, price: String): String = when {
+    point == canteenEntrance -> "Canteen · $stalls ${if (stalls == 1) "stall" else "stalls"}"
+    stalls > 1 -> "$stalls stalls"
+    else -> price
+}
+
+@Composable
+internal fun <T> LocationChoices(options: List<T>, current: T, stallId: (T) -> String,
+    stallName: (T) -> String, mealLabel: (T) -> String, select: (T) -> Unit) {
+    val stalls = options.distinctBy(stallId)
+    if (stalls.size > 1) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        stalls.forEach { stall -> FilterChip(selected = stallId(stall) == stallId(current),
+            onClick = { select(stall) }, label = { Text(stallName(stall)) }) }
+    }
+    val menu = options.filter { stallId(it) == stallId(current) }
+    if (menu.size > 1) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        menu.forEach { option -> FilterChip(selected = option == current,
+            onClick = { select(option) }, label = { Text(mealLabel(option)) }) }
+    }
+}
+
 @Composable
 internal fun MealMapScreen(
     budget: Long, area: SearchArea, meals: List<MealListing>, locations: Map<String, StallLocation>,
@@ -78,29 +101,26 @@ internal fun MealMapScreen(
     var followUser by remember { mutableStateOf(false) }
     val meal = meals.find { it.id == selectedId } ?: meals.first()
     val location = locations[meal.stallId]
-    val pins = meals.groupBy { it.stallId }.mapNotNull { (stall, options) ->
-        locations[stall]?.let { point ->
-            val representative = options.find { it.id == meal.id } ?: options.minBy { it.priceMinor }
-            MealPin(representative.id, point, pesos(representative.priceMinor), stall == meal.stallId)
-        }
+    val groups = meals.filter { it.stallId in locations }.groupBy { locations.getValue(it.stallId) }
+    val pins = groups.map { (point, options) ->
+        val representative = options.find { it.id == meal.id } ?: options.minBy { it.priceMinor }
+        val stalls = options.distinctBy { it.stallId }.size
+        MealPin(representative.id, point, pinLabel(point, stalls, pesos(representative.priceMinor)), point == location)
     }
     Scaffold(containerColor = KanapCream) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Header(stringResource(R.string.results_title, pesos(budget)), stringResource(R.string.map_area, area.shortName), onBack)
-            MealViewSwitch(true) { if (!it) onList() }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ToggleChip(stringResource(R.string.open_now), openNow, onOpenNow, "filter_open")
-                ToggleChip(stringResource(R.string.five_min_walk), withinFive, onWithinFive, "filter_walk")
-            }
-            Text(stringResource(if (LocalCatalog.current.isDemo) R.string.map_pin_notice else R.string.shared_map_notice), color = KanapMuted, fontSize = 11.sp, lineHeight = 16.sp)
             Box(Modifier.fillMaxWidth().weight(1f).heightIn(min = 160.dp).testTag("meal_map")) {
                 NativeStallMap(pins, location, onMealSelected = { selectedId = it; followUser = false }, userFix = userFix, followUser = followUser)
+                Surface(modifier = Modifier.align(Alignment.TopStart).padding(8.dp), onClick = onBack, shape = CircleShape, color = Color.White) {
+                        Text("←", Modifier.padding(12.dp), fontWeight = FontWeight.Bold)
+                    }
+                    Box(Modifier.align(Alignment.TopCenter).padding(top = 8.dp).width(180.dp)) { MealViewSwitch(true) { if (!it) onList() } }
                 if (userFix != null) TextButton(onClick = { followUser = !followUser }, modifier = Modifier.align(Alignment.TopEnd).testTag("recenter_user")) {
                     Text(if (followUser) "Following you" else "My location")
                 }
             }
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (pins.isEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 meals.forEach { option ->
                     FilterChip(selected = option.id == meal.id, onClick = { selectedId = option.id },
                         label = { Text("${pesos(option.priceMinor)} · ${option.name}", fontSize = 11.sp) },
@@ -109,6 +129,8 @@ internal fun MealMapScreen(
             }
             Surface(color = Color.White, shape = MaterialTheme.shapes.large) {
                 Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    LocationChoices(groups[location].orEmpty(), meal, { it.stallId }, { it.establishment },
+                        { "${it.name} · ${pesos(it.priceMinor)}" }, { selectedId = it.id })
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (meal.photoUrl != null) FoodPhoto(meal, Modifier.size(56.dp), compact = true)
                         Column(Modifier.weight(1f)) {
@@ -184,7 +206,7 @@ internal fun DirectionsButton(location: StallLocation?) {
 }
 
 @Composable
-internal fun StallPinPicker(meal: MealListing, initial: StallLocation?, onDismiss: () -> Unit, onSave: (StallLocation) -> Unit) {
+internal fun StallPinPicker(stall: String, initial: StallLocation?, onDismiss: () -> Unit, onSave: (StallLocation) -> Unit) {
     var center by remember { mutableStateOf(initial ?: pilotViewport) }
     var ready by remember { mutableStateOf(false) }
     var coordinatesDialog by rememberSaveable { mutableStateOf(false) }
@@ -192,7 +214,7 @@ internal fun StallPinPicker(meal: MealListing, initial: StallLocation?, onDismis
         Scaffold(containerColor = KanapCream) { padding ->
             Column(Modifier.fillMaxSize().padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(stringResource(R.string.set_pin_title), fontWeight = FontWeight.Bold, fontSize = 22.sp)
-                Text(meal.establishment, fontWeight = FontWeight.SemiBold)
+                Text(stall, fontWeight = FontWeight.SemiBold)
                 Text(stringResource(R.string.set_pin_description), color = KanapMuted, fontSize = 13.sp, lineHeight = 19.sp)
                 Box(Modifier.fillMaxWidth().weight(1f).testTag("pin_picker_map")) {
                     NativeStallMap(emptyList(), initial, onCenter = { center = it; ready = true })
