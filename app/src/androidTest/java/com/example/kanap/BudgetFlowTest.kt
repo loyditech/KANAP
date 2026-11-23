@@ -28,6 +28,28 @@ class BudgetFlowTest {
         bitmap.recycle()
     }
 
+    @Test fun collectedMenuFiltersByStallAndBudget() {
+        compose.setContent { KANAPTheme { KanapApp(false, 725, collected = true) } }
+        compose.onNodeWithTag("quick_50").performClick()
+        compose.onNodeWithTag("search_button").performClick()
+        compose.onNodeWithText("Meals within ₱50").assertIsDisplayed()
+        compose.onNodeWithTag("sort_BEST_FIT").performClick()
+        compose.onNodeWithText("Chicken only").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Chicken with rice").assertDoesNotExist()
+        compose.onNodeWithText("Best fit").assertIsDisplayed()
+    }
+
+    @Test fun quantityUpdatesTotalAndRemainingBudget() {
+        compose.setContent { KANAPTheme { KanapApp(false, 725, collected = true) } }
+        compose.onNodeWithTag("search_button").performClick()
+        compose.onNodeWithTag("sort_BEST_FIT").performClick()
+        compose.onNodeWithText("Corndog").performScrollTo().performClick()
+        compose.onNodeWithText("+").performClick()
+        compose.onNodeWithText("Total ₱90").assertIsDisplayed()
+        compose.onNodeWithText("₱10 left from ₱100").assertIsDisplayed()
+        compose.onNodeWithText("+").assertIsNotEnabled()
+    }
+
     @Test fun budgetSearchShowsAffordableResults() {
         openApp()
         capture("home")
