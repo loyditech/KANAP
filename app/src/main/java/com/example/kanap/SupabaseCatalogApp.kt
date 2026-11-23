@@ -58,7 +58,7 @@ internal fun SupabaseCatalogApp() {
             }
             Box(Modifier.weight(1f).then(if (settings != null) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier)) {
                 CompositionLocalProvider(LocalCatalog provides CatalogEnvironment(currentCatalog, settings == null, cached,
-                    { reportMealId = it.id })) { KanapApp() }
+                    { reportMealId = it.id })) { KanapApp(collected = settings == null || currentCatalog.isEmpty()) }
             }
         }
     }
