@@ -42,7 +42,6 @@ class WalkingNavigationTest {
     @Test fun previewStartStepProgressAndArrivalStayInsideApp() {
         val gps = fix()
         compose.setContent { KANAPTheme { WalkingNavigationContent(end, gps, {}, { _, _ -> sample() }, {}) } }
-        compose.onNodeWithTag("start_navigation").performClick()
         compose.waitUntil(7000) { compose.onAllNodesWithText("Start walking").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("start_navigation").performClick()
         compose.onNodeWithTag("navigation_instruction").assertTextEquals("Head north")
@@ -81,7 +80,6 @@ class WalkingNavigationTest {
     }
     @Test fun routeFailureDoesNotOfferStartWalking() {
         compose.setContent { KANAPTheme { WalkingNavigationContent(end, fix(), {}, { _, _ -> throw WalkingRouteFailure(422) }, {}) } }
-        compose.onNodeWithTag("start_navigation").performClick()
         compose.onNodeWithText("No walking route found near these pins. Check the stall entrance location.").assertIsDisplayed()
         compose.onNodeWithText("Start walking").assertDoesNotExist()
     }
@@ -96,7 +94,6 @@ class WalkingNavigationTest {
                 sample().copy(points = listOf(origin, StallLocation(13.786, 121.073), end))
             }, {}, elapsedRealtime = { clock })
         } }
-        compose.onNodeWithTag("start_navigation").performClick()
         compose.onNodeWithTag("start_navigation").performClick()
         compose.onNodeWithTag("navigation_instruction").assertIsDisplayed()
         clock += 31_000
@@ -116,7 +113,6 @@ class WalkingNavigationTest {
     @Test fun returningFromBackgroundRequiresRestartingGuidance() {
         val gps = fix()
         compose.setContent { KANAPTheme { WalkingNavigationContent(end, gps, {}, { _, _ -> sample() }, {}) } }
-        compose.onNodeWithTag("start_navigation").performClick()
         compose.onNodeWithTag("start_navigation").performClick()
         compose.onNodeWithTag("stop_navigation").assertIsDisplayed()
         compose.runOnIdle { gps.foreground = false }
