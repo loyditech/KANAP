@@ -1,5 +1,6 @@
 package com.example.kanap
 
+import java.math.BigDecimal
 import android.content.Intent
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
@@ -768,6 +769,8 @@ private fun BudgetHome(
     onDuration: (Int) -> Unit, onCustomTime: () -> Unit, locationLabel: String? = null, collected: Boolean = false,
 ) {
     val parsed = parseBudget(budgetText)
+    val overCap = budgetText.trim().toBigDecimalOrNull()?.let { it > BigDecimal(MAX_BUDGET_MINOR / 100) } == true
+    val showBudgetError = hasError || overCap
     val errorLabel = stringResource(R.string.budget_error)
     val budgetLabel = stringResource(R.string.budget_accessibility)
     Page(header = {
@@ -789,26 +792,50 @@ private fun BudgetHome(
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             StepLabel(1, stringResource(R.string.budget_step))
-            Surface(color = Color.White, shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, if (hasError) MaterialTheme.colorScheme.error else KanapOrange)) {
+            Surface(
+                color = Color.White,
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, if (showBudgetError) MaterialTheme.colorScheme.error else KanapOrange),
+            ) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
                     Text(stringResource(R.string.budget_label), color = KanapMuted, fontSize = 11.sp)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                         Text("₱", color = KanapOrange, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                        BasicTextField(budgetText, onBudgetChange,
-                            modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("budget_input").semantics {
-                                contentDescription = budgetLabel
-                                if (hasError) error(errorLabel)
-                            },
-                            textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 32.sp, fontWeight = FontWeight.Bold, color = KanapInk),
-                            singleLine = true, cursorBrush = SolidColor(KanapOrange),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
-                            keyboardActions = KeyboardActions(onDone = { onSearch() }))
+                        BasicTextField(
+                            budgetText,
+                            onBudgetChange,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("budget_input")
+                                .semantics {
+                                    contentDescription = budgetLabel
+                                    if (showBudgetError) error(errorLabel)
+                                },
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                fontSize = 32.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = KanapInk,
+                            ),
+                            singleLine = true,
+                            cursorBrush = SolidColor(KanapOrange),
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Decimal,
+                                imeAction = ImeAction.Done,
+                            ),
+                            keyboardActions = KeyboardActions(onDone = { onSearch() }),
+                        )
                     }
                 }
             }
-            if (hasError) Text(errorLabel, fontSize = 12.sp, color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            if (showBudgetError) {
+                Text(
+                    errorLabel,
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
         }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             StepLabel(2, stringResource(R.string.quick_amounts))
