@@ -373,6 +373,59 @@ private fun MealSortRow(sort: MealSort, onSort: (MealSort) -> Unit) {
 
 private data class SurveyItem(val stall: String, val name: String, val price: Long)
 
+/** Price, money left, quantity stepper and total in one organised card. */
+@Composable
+private fun PriceQuantityCard(unitPrice: Long, quantity: Int, budget: Long, onQuantity: (Int) -> Unit) {
+    val total = unitPrice * quantity
+    val canAdd = unitPrice <= budget - total
+    val maxAffordable = if (unitPrice > 0) (budget / unitPrice).coerceAtLeast(1) else 1
+    Surface(color = Color.White, shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, KanapBorder)) {
+        Column(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom) {
+                Column {
+                    Text("Price each", color = KanapMuted, fontSize = 12.sp)
+                    Text(pesos(unitPrice), fontWeight = FontWeight.ExtraBold, fontSize = 28.sp)
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text("From your ${pesos(budget)}", color = KanapMuted, fontSize = 12.sp)
+                    Text("${pesos(budget - total)} left", color = KanapGreen,
+                        fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                }
+            }
+            HorizontalDivider(color = KanapBorder)
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Quantity", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                    Text("Up to $maxAffordable within your budget", color = KanapMuted, fontSize = 11.sp)
+                }
+                StepperButton("−", "Decrease quantity", quantity > 1) { onQuantity(quantity - 1) }
+                Text(quantity.toString(), Modifier.width(44.dp), textAlign = TextAlign.Center,
+                    fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                StepperButton("+", "Increase quantity", canAdd) { onQuantity(quantity + 1) }
+            }
+            Surface(color = KanapPeach) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text("Total", Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                    Text(pesos(total), color = KanapOrange, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StepperButton(symbol: String, description: String, enabled: Boolean, onClick: () -> Unit) {
+    Surface(onClick = onClick, enabled = enabled, shape = CircleShape,
+        color = if (enabled) KanapPeach else KanapSubtle,
+        contentColor = if (enabled) KanapOrange else KanapMuted,
+        modifier = Modifier.size(48.dp).semantics { contentDescription = description }) {
+        Box(contentAlignment = Alignment.Center) { Text(symbol, fontSize = 22.sp, fontWeight = FontWeight.Bold) }
+    }
+}
+
 @Composable
 private fun CollectedMealResults(budget: Long, origin: StallLocation?, available: Int?, now: Int, onBack: () -> Unit) {
     val context = LocalContext.current
@@ -445,19 +498,8 @@ private fun CollectedMealResults(budget: Long, origin: StallLocation?, available
                 return@Page
             }
             Text(detail.name, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-            Surface(color = Color.White, shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, KanapBorder)) {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("${pesos(detail.price)} each")
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Quantity", Modifier.weight(1f))
-                        fun update(n: Int) { quantities.value = android.os.Bundle(quantities.value).apply { putInt(key(detail), n) } }
-                        TextButton(onClick = { update(quantity - 1) }, enabled = quantity > 1) { Text("−") }
-                        Text(quantity.toString())
-                        TextButton(onClick = { update(quantity + 1) }, enabled = quantity < Int.MAX_VALUE && detail.price <= budget - total) { Text("+") }
-                    }
-                    Text("Total ${pesos(total)}", fontWeight = FontWeight.Bold)
-                    Text("${pesos(budget - total)} left from ${pesos(budget)}", color = KanapGreen)
-                }
+            PriceQuantityCard(detail.price, quantity, budget) { n ->
+                quantities.value = android.os.Bundle(quantities.value).apply { putInt(key(detail), n) }
             }
             StatusBadge("verified", true)
             Surface(color = Color.White, shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, KanapBorder)) {
