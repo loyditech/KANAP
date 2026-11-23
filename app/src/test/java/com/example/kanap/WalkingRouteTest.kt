@@ -21,6 +21,18 @@ class WalkingRouteTest {
     """.trimIndent()
     private fun route() = parseWalkingRoute(fixture(), origin, destination)
 
+    @Test fun publicFootRouterJoinsStepsAtSharedCorners() {
+        val json = """{"code":"Ok","routes":[{"distance":220,"duration":180,"legs":[{"steps":[
+            {"geometry":{"coordinates":[[121.073,13.785],[121.073,13.786]]},"maneuver":{"type":"depart"},"name":"Gate Road"},
+            {"geometry":{"coordinates":[[121.073,13.786],[121.074,13.786]]},"maneuver":{"type":"turn","modifier":"right"},"name":"Campus Road"},
+            {"geometry":{"coordinates":[[121.074,13.786],[121.074,13.786]]},"maneuver":{"type":"arrive"},"name":""}
+        ]}]}]}"""
+        val route = parseFootRoute(json, origin, destination)
+        assertEquals(listOf(origin, corner, destination), route.points)
+        assertEquals(WalkingStep("Turn right on Campus Road", 1, 2), route.steps[1])
+        assertThrows(WalkingRouteFailure::class.java) { parseFootRoute(json, StallLocation(14.0, 121.0), destination) }
+    }
+
     @Test fun readsLongitudeFirstAndKeepsRoadInstructions() {
         val route = route()
         assertEquals(origin, route.points.first())
