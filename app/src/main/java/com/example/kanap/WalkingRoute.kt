@@ -1,6 +1,9 @@
 package com.example.kanap
 
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.*
@@ -99,16 +102,31 @@ internal class WalkingRouteFailure(val status: Int) : IOException("Walking route
 
 /** The provider key stays on the server. Guest navigation does not need an account. */
 internal class WalkingRouteApi(
-    private val settings: SupabaseSettings,
+    private val settings: SupabaseSettings?,
     private val client: OkHttpClient = OkHttpClient.Builder().callTimeout(25, TimeUnit.SECONDS).build(),
 ) {
+    private companion object {
+        val publicRequests = Mutex()
+        var lastPublicRequestNanos: Long? = null
+    }
+
     suspend fun route(origin: StallLocation, destination: StallLocation): WalkingRoute {
         require(metersBetween(origin, destination) <= 10_000)
         fun coordinate(p: StallLocation) = org.json.JSONArray().put(p.longitude).put(p.latitude)
         val payload = JSONObject().put("origin", coordinate(origin)).put("destination", coordinate(destination))
-        val request = Request.Builder().url(settings.url + "/functions/v1/walking-route")
+        val request = if (settings == null) {
+            val coords = "${origin.longitude},${origin.latitude};${destination.longitude},${destination.latitude}"
+            Request.Builder().url("https://routing.openstreetmap.de/routed-foot/route/v1/foot/$coords?steps=true&geometries=geojson&overview=false")
+                .header("User-Agent", "KANAP-Alangilan/1.0 (https://github.com/loyditech/KANAP)").build()
+        } else Request.Builder().url(settings.url + "/functions/v1/walking-route")
             .header("apikey", settings.publishableKey)
             .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        if (settings == null) publicRequests.withLock {
+            lastPublicRequestNanos?.let { previous ->
+                delay((1001 - (System.nanoTime() - previous) / 1_000_000).coerceAtLeast(0))
+            }
+            lastPublicRequestNanos = System.nanoTime()
+        }
         val raw = suspendCancellableCoroutine { continuation ->
             val call = client.newCall(request)
             continuation.invokeOnCancellation { call.cancel() }
@@ -130,6 +148,41 @@ internal class WalkingRouteApi(
                 }
             })
         }
-        return withContext(Dispatchers.Default) { parseWalkingRoute(raw, origin, destination) }
+        return withContext(Dispatchers.Default) {
+            if (settings == null) parseFootRoute(raw, origin, destination) else parseWalkingRoute(raw, origin, destination)
+        }
     }
+}
+
+internal fun parseFootRoute(raw: String, origin: StallLocation, destination: StallLocation): WalkingRoute {
+    val json = JSONObject(raw)
+    if (json.optString("code") != "Ok") throw WalkingRouteFailure(422)
+    val route = json.getJSONArray("routes").getJSONObject(0)
+    val segments = route.getJSONArray("legs").getJSONObject(0).getJSONArray("steps")
+    val points = mutableListOf<StallLocation>()
+    val steps = mutableListOf<WalkingStep>()
+    for (i in 0 until segments.length()) {
+        val segment = segments.getJSONObject(i)
+        val coordinates = segment.getJSONObject("geometry").getJSONArray("coordinates")
+        require(coordinates.length() > 0)
+        val start = points.lastIndex.coerceAtLeast(0)
+        for (j in 0 until coordinates.length()) {
+            val pair = coordinates.getJSONArray(j)
+            val point = StallLocation(pair.getDouble(1), pair.getDouble(0))
+            if (point != points.lastOrNull()) points.add(point)
+        }
+        val maneuver = segment.getJSONObject("maneuver")
+        val modifier = maneuver.optString("modifier")
+        val road = segment.optString("name")
+        val action = when (maneuver.getString("type")) {
+            "depart" -> "Start walking"
+            "arrive" -> "Arrive at the stall"
+            "roundabout", "rotary" -> "Follow the roundabout"
+            else -> if (modifier.isBlank() || modifier == "straight") "Continue straight" else "Turn $modifier"
+        }
+        steps.add(WalkingStep(if (road.isBlank() || maneuver.getString("type") == "arrive") action else "$action on $road", start, points.lastIndex))
+    }
+    if (points.size < 2 || steps.isEmpty() || metersBetween(points.first(), origin) > 75 ||
+        metersBetween(points.last(), destination) > 75) throw WalkingRouteFailure(422)
+    return WalkingRoute(points, steps, route.getDouble("distance"), route.getDouble("duration"), "FOSSGIS · © OpenStreetMap contributors")
 }
