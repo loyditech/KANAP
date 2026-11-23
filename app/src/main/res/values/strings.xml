@@ -21,7 +21,7 @@
     <string name="map">Map</string>
     <string name="cheapest">Cheapest</string>
     <string name="nearest">Nearest</string>
-    <string name="best_fit">Best use</string>
+    <string name="best_fit">Best fit</string>
     <string name="best_fit_explanation">Meals that make the most of your budget.</string>
     <string name="money_left">%1$s left</string>
     <string name="verified">Verified</string>
