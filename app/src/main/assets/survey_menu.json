@@ -1,0 +1,542 @@
+[
+  {
+    "stall": "RC Beef",
+    "item": "Shawarma Nachos",
+    "centavos": 5500
+  },
+  {
+    "stall": "RC Beef",
+    "item": "Pita",
+    "centavos": 6000
+  },
+  {
+    "stall": "RC Beef",
+    "item": "Shawarma Rice",
+    "centavos": 7000
+  },
+  {
+    "stall": "Julie's Bakeshop",
+    "item": "Egg Pie",
+    "centavos": 4000
+  },
+  {
+    "stall": "Julie's Bakeshop",
+    "item": "Choco Streusel",
+    "centavos": 1800
+  },
+  {
+    "stall": "Julie's Bakeshop",
+    "item": "Chocolate Roll",
+    "centavos": 3000
+  },
+  {
+    "stall": "Julie's Bakeshop",
+    "item": "Choco Chip Cookies",
+    "centavos": 1200
+  },
+  {
+    "stall": "Julie's Bakeshop",
+    "item": "Chocolate Crinkles",
+    "centavos": 1200
+  },
+  {
+    "stall": "Waffle Time",
+    "item": "Chicken Hotdog",
+    "centavos": 3200
+  },
+  {
+    "stall": "Waffle Time",
+    "item": "Bacon & Cheese",
+    "centavos": 3500
+  },
+  {
+    "stall": "Waffle Time",
+    "item": "Tuna Salad",
+    "centavos": 3200
+  },
+  {
+    "stall": "Waffle Time",
+    "item": "American Hotdog",
+    "centavos": 3300
+  },
+  {
+    "stall": "Waffle Time",
+    "item": "Bavarian Cream",
+    "centavos": 2800
+  },
+  {
+    "stall": "Tender Juicy Hotdog",
+    "item": "Hungarian Sandwich",
+    "centavos": 6000
+  },
+  {
+    "stall": "Tender Juicy Hotdog",
+    "item": "Chick N Cheese",
+    "centavos": 3500
+  },
+  {
+    "stall": "Tender Juicy Hotdog",
+    "item": "Jumbo",
+    "centavos": 3000
+  },
+  {
+    "stall": "Tender Juicy Hotdog",
+    "item": "King-size",
+    "centavos": 4500
+  },
+  {
+    "stall": "Tender Juicy Hotdog",
+    "item": "Giant",
+    "centavos": 5000
+  },
+  {
+    "stall": "Fried Noodle Haus",
+    "item": "Solo",
+    "centavos": 3500
+  },
+  {
+    "stall": "Fried Noodle Haus",
+    "item": "Double",
+    "centavos": 6500
+  },
+  {
+    "stall": "Fried Noodle Haus",
+    "item": "Jumbo",
+    "centavos": 9500
+  },
+  {
+    "stall": "Fried Noodle Haus",
+    "item": "Jumbo Pork Asado",
+    "centavos": 4000
+  },
+  {
+    "stall": "Mjca's Restaurant",
+    "item": "Goto Special",
+    "centavos": 18900
+  },
+  {
+    "stall": "Mjca's Restaurant",
+    "item": "Lechonsilog",
+    "centavos": 19900
+  },
+  {
+    "stall": "Mjca's Restaurant",
+    "item": "Bihon",
+    "centavos": 20000
+  },
+  {
+    "stall": "Mjca's Restaurant",
+    "item": "Porksilog",
+    "centavos": 23000
+  },
+  {
+    "stall": "Mjca's Restaurant",
+    "item": "Vietnamese Pho",
+    "centavos": 33000
+  },
+  {
+    "stall": "Crissanta's Restaurant",
+    "item": "Sausagesilog",
+    "centavos": 18200
+  },
+  {
+    "stall": "Crissanta's Restaurant",
+    "item": "Shangsilog",
+    "centavos": 13900
+  },
+  {
+    "stall": "Crissanta's Restaurant",
+    "item": "Pork Silog",
+    "centavos": 20200
+  },
+  {
+    "stall": "Crissanta's Restaurant",
+    "item": "Chicksilog",
+    "centavos": 20900
+  },
+  {
+    "stall": "Crissanta's Restaurant",
+    "item": "Longsilog",
+    "centavos": 13900
+  },
+  {
+    "stall": "Crave & Burp Food Hub",
+    "item": "Hotsilog",
+    "centavos": 10800
+  },
+  {
+    "stall": "Crave & Burp Food Hub",
+    "item": "Hamsilog",
+    "centavos": 10800
+  },
+  {
+    "stall": "Crave & Burp Food Hub",
+    "item": "Tocilog",
+    "centavos": 11500
+  },
+  {
+    "stall": "Crave & Burp Food Hub",
+    "item": "Burgersilog",
+    "centavos": 11500
+  },
+  {
+    "stall": "Crave & Burp Food Hub",
+    "item": "Tapsilog",
+    "centavos": 11500
+  },
+  {
+    "stall": "EF Cafe & Restaurant",
+    "item": "Crispy Kangkong Leaves",
+    "centavos": 20500
+  },
+  {
+    "stall": "EF Cafe & Restaurant",
+    "item": "Cheesy Fingers in Pesto Dip",
+    "centavos": 34600
+  },
+  {
+    "stall": "EF Cafe & Restaurant",
+    "item": "Fresh Cut Fries",
+    "centavos": 25600
+  },
+  {
+    "stall": "EF Cafe & Restaurant",
+    "item": "Sizzling Creamy Tofu",
+    "centavos": 48000
+  },
+  {
+    "stall": "EF Cafe & Restaurant",
+    "item": "Sizzling Pork Sisig",
+    "centavos": 48000
+  },
+  {
+    "stall": "Jorge's Cafe – Alangilan",
+    "item": "Tapa",
+    "centavos": 19040
+  },
+  {
+    "stall": "Jorge's Cafe – Alangilan",
+    "item": "7\" Square Classic Cashew",
+    "centavos": 57200
+  },
+  {
+    "stall": "Jorge's Cafe – Alangilan",
+    "item": "Baked Nacho Dip",
+    "centavos": 36960
+  },
+  {
+    "stall": "Jorge's Cafe – Alangilan",
+    "item": "Beef Quesadilla",
+    "centavos": 20800
+  },
+  {
+    "stall": "Uncle John's – Alangilan",
+    "item": "Uncle John's Fried Chicken with Mang Tomas",
+    "centavos": 12500
+  },
+  {
+    "stall": "Uncle John's – Alangilan",
+    "item": "Uncle John's Spicy Fried Chicken with Mang Tomas",
+    "centavos": 13000
+  },
+  {
+    "stall": "Uncle John's – Alangilan",
+    "item": "Chicken Fingers (3 pcs) with UFC Gravy",
+    "centavos": 7500
+  },
+  {
+    "stall": "Chick 'N Bake – Alangilan",
+    "item": "Taco Pollo",
+    "centavos": 14500
+  },
+  {
+    "stall": "Chick 'N Bake – Alangilan",
+    "item": "Warren's Chicken Burger",
+    "centavos": 17500
+  },
+  {
+    "stall": "Big Brew – Alangilan",
+    "item": "Buy 1 Take 1 Beef Burger",
+    "centavos": 5900
+  },
+  {
+    "stall": "Big Brew – Alangilan",
+    "item": "Buy 1 Take 1 Cheesy Hotdog",
+    "centavos": 5900
+  },
+  {
+    "stall": "Big Brew – Alangilan",
+    "item": "Egg Sandwich",
+    "centavos": 3500
+  },
+  {
+    "stall": "Chic-Chix Fried Chicken – Alangilan",
+    "item": "French Fries",
+    "centavos": 12000
+  },
+  {
+    "stall": "Chic-Chix Fried Chicken – Alangilan",
+    "item": "Solo Meal 3 (6pcs Chicken Wings)",
+    "centavos": 26000
+  },
+  {
+    "stall": "Chic-Chix Fried Chicken – Alangilan",
+    "item": "Flavored Chicken Strips",
+    "centavos": 12000
+  },
+  {
+    "stall": "Chic-Chix Fried Chicken – Alangilan",
+    "item": "Arroz Caldo",
+    "centavos": 6000
+  },
+  {
+    "stall": "Marcelina's Tagpuan – Alangilan",
+    "item": "King Nachos Overload",
+    "centavos": 19000
+  },
+  {
+    "stall": "Marcelina's Tagpuan – Alangilan",
+    "item": "Basket of Fries",
+    "centavos": 11000
+  },
+  {
+    "stall": "Marcelina's Tagpuan – Alangilan",
+    "item": "Bacon and Cheese Overload",
+    "centavos": 16000
+  },
+  {
+    "stall": "AnJ Pizza – Alangilan",
+    "item": "Hawaiian Pizza",
+    "centavos": 11000
+  },
+  {
+    "stall": "AnJ Pizza – Alangilan",
+    "item": "Pepperoni Pizza",
+    "centavos": 13000
+  },
+  {
+    "stall": "AnJ Pizza – Alangilan",
+    "item": "Best Overload Pizza",
+    "centavos": 14000
+  },
+  {
+    "stall": "AnJ Pizza – Alangilan",
+    "item": "All Meat Pizza",
+    "centavos": 17000
+  },
+  {
+    "stall": "AnJ Pizza – Alangilan",
+    "item": "Ham & Cheese Pizza",
+    "centavos": 18000
+  },
+  {
+    "stall": "Five Star",
+    "item": "Chicken only",
+    "centavos": 5000
+  },
+  {
+    "stall": "Five Star",
+    "item": "Chicken with rice",
+    "centavos": 7000
+  },
+  {
+    "stall": "Five Star",
+    "item": "Two chicken with rice",
+    "centavos": 9500
+  },
+  {
+    "stall": "Five Star",
+    "item": "Corndog",
+    "centavos": 4500
+  },
+  {
+    "stall": "Five Star",
+    "item": "Mozarella corndog",
+    "centavos": 6500
+  },
+  {
+    "stall": "Pandora Takoyaki",
+    "item": "Veggies",
+    "centavos": 5500
+  },
+  {
+    "stall": "Pandora Takoyaki",
+    "item": "Ham & Cheese",
+    "centavos": 7500
+  },
+  {
+    "stall": "Pandora Takoyaki",
+    "item": "Squid",
+    "centavos": 8000
+  },
+  {
+    "stall": "Pandora Takoyaki",
+    "item": "Crab W Corn",
+    "centavos": 7000
+  },
+  {
+    "stall": "Pandora Takoyaki",
+    "item": "Shitake Mushroom & Cheese",
+    "centavos": 6500
+  },
+  {
+    "stall": "Yumgyupsarap",
+    "item": "unli pork",
+    "centavos": 24000
+  },
+  {
+    "stall": "Yumgyupsarap",
+    "item": "unli pork & chicken",
+    "centavos": 32000
+  },
+  {
+    "stall": "Yumgyupsarap",
+    "item": "unli pork & beef",
+    "centavos": 34000
+  },
+  {
+    "stall": "Yumgyupsarap",
+    "item": "unli pork, chicken & beef",
+    "centavos": 39000
+  },
+  {
+    "stall": "Panatag Cafe",
+    "item": "Bacon Parmesan",
+    "centavos": 16900
+  },
+  {
+    "stall": "Panatag Cafe",
+    "item": "Bolognese",
+    "centavos": 17900
+  },
+  {
+    "stall": "Panatag Cafe",
+    "item": "Tuna Pomodoro",
+    "centavos": 14900
+  },
+  {
+    "stall": "Panatag Cafe",
+    "item": "Signature Chicken",
+    "centavos": 11900
+  },
+  {
+    "stall": "Panatag Cafe",
+    "item": "Sweet & Sour Fish Fillet",
+    "centavos": 15900
+  },
+  {
+    "stall": "Ijo Bakery Viennoiserie",
+    "item": "Monkey Puff",
+    "centavos": 7000
+  },
+  {
+    "stall": "Ijo Bakery Viennoiserie",
+    "item": "Mazelnut Pastelitos",
+    "centavos": 10000
+  },
+  {
+    "stall": "Ijo Bakery Viennoiserie",
+    "item": "Nutella Escargot",
+    "centavos": 13000
+  },
+  {
+    "stall": "Ijo Bakery Viennoiserie",
+    "item": "Vanilla Pastelitos",
+    "centavos": 11000
+  },
+  {
+    "stall": "Ijo Bakery Viennoiserie",
+    "item": "Dulce Banana",
+    "centavos": 10000
+  },
+  {
+    "stall": "The Crunch",
+    "item": "1pc Chicken with Rice",
+    "centavos": 8000
+  },
+  {
+    "stall": "The Crunch",
+    "item": "Fishcake",
+    "centavos": 8500
+  },
+  {
+    "stall": "The Crunch",
+    "item": "Tteokboki",
+    "centavos": 8500
+  },
+  {
+    "stall": "Teknik Food House",
+    "item": "Tofu and Veggies Meal",
+    "centavos": 6000
+  },
+  {
+    "stall": "Teknik Food House",
+    "item": "Shanghai Meal",
+    "centavos": 7000
+  },
+  {
+    "stall": "Teknik Food House",
+    "item": "Lechon Kawali Meal",
+    "centavos": 7000
+  },
+  {
+    "stall": "Teknik Food House",
+    "item": "Chicken Katsu",
+    "centavos": 13000
+  },
+  {
+    "stall": "Teknik Food House",
+    "item": "Special Lomi",
+    "centavos": 9000
+  },
+  {
+    "stall": "Brewbery Kitchenette",
+    "item": "Ube Ensaymada",
+    "centavos": 6500
+  },
+  {
+    "stall": "Brewbery Kitchenette",
+    "item": "Cinnamon ROlls",
+    "centavos": 7900
+  },
+  {
+    "stall": "Brewbery Kitchenette",
+    "item": "Chocolate Muffin",
+    "centavos": 4900
+  },
+  {
+    "stall": "Brewbery Kitchenette",
+    "item": "Korean Sausage Bread",
+    "centavos": 6900
+  },
+  {
+    "stall": "Brewbery Kitchenette",
+    "item": "Coffee Bun",
+    "centavos": 6500
+  },
+  {
+    "stall": "Kū Chí Tea – Rice Bowls",
+    "item": "Gyoza Bowl",
+    "centavos": 14400
+  },
+  {
+    "stall": "Kū Chí Tea – Rice Bowls",
+    "item": "Fried Sharksfin Bowl",
+    "centavos": 15400
+  },
+  {
+    "stall": "Kū Chí Tea – Rice Bowls",
+    "item": "Siomai Bowl",
+    "centavos": 15500
+  },
+  {
+    "stall": "Kū Chí Tea – Rice Bowls",
+    "item": "Savory Beef Bowl",
+    "centavos": 15500
+  },
+  {
+    "stall": "Kū Chí Tea – Rice Bowls",
+    "item": "Shanghai Bowl",
+    "centavos": 16400
+  }
+]
