@@ -127,7 +127,7 @@ private fun PlanTimeline(steps: List<PlanStep>) {
 
 /** Overrides keep previews and UI tests independent of preferences and the wall clock. */
 @Composable
-fun KanapApp(startWithOnboarding: Boolean? = null, clockMinutes: Int? = null) {
+fun KanapApp(startWithOnboarding: Boolean? = null, clockMinutes: Int? = null, collected: Boolean = false) {
     val environment = LocalCatalog.current
     val sourceCatalog = environment.meals
     val (gps, requestGps) = rememberNavigationLocation()
@@ -177,7 +177,7 @@ fun KanapApp(startWithOnboarding: Boolean? = null, clockMinutes: Int? = null) {
         }
     }
     val focus = LocalFocusManager.current
-    val area = if (useGps) SearchArea("gps", "Current location", "Your location") else searchAreas.first { it.id == areaId }
+    val area = if (useGps) SearchArea("gps", "Current location", "Your location") else if (collected) SearchArea("campus", "All Alangilan stalls", "Alangilan") else searchAreas.first { it.id == areaId }
     val sort = MealSort.valueOf(sortName)
     val available = when (activeDuration) {
         0 -> null
@@ -206,12 +206,12 @@ fun KanapApp(startWithOnboarding: Boolean? = null, clockMinutes: Int? = null) {
         "home" -> BudgetHome(budgetText, hasError, area, duration, deadline,
             { budgetText = it; hasError = false }, ::search,
             { draftAreaId = areaId; draftGps = useGps; focus.clearFocus(); screen = "area" },
-            { duration = it }, { focus.clearFocus(); showTimeSheet = true }, locationLabel)
+            { duration = it }, { focus.clearFocus(); showTimeSheet = true }, locationLabel, collected)
         "area" -> AreaChooser(if (draftGps) "gps" else draftAreaId,
             { draftAreaId = it; draftGps = false }, { screen = "home" },
             { areaId = draftAreaId; useGps = draftGps; screen = "home" }, gps,
-            { draftGps = true; requestGps() })
-        else -> MealResults(activeBudget, area, meals, sort, available, now, openNow, withinFive,
+            { draftGps = true; if (!gps.precise) requestGps() }, collected)
+        else -> if (collected) CollectedMealResults(activeBudget, if (useGps) currentFix?.point else null, available, now) { screen = "home" } else MealResults(activeBudget, area, meals, sort, available, now, openNow, withinFive,
             { sortName = it.name }, { openNow = !openNow }, { withinFive = !withinFive },
             { screen = "home" }, { selectedMealId = it.id },
             { budgetText = "50"; activeBudget = 5000 },
@@ -228,7 +228,7 @@ fun KanapApp(startWithOnboarding: Boolean? = null, clockMinutes: Int? = null) {
     } }
     if (demoReportOpen) ReportSignInNotice { demoReportOpen = false }
     pinEditorMealId?.let { id -> catalog.find { it.id == id }?.let { meal ->
-        StallPinPicker(meal, locations[meal.stallId], { pinEditorMealId = null }) { point ->
+        StallPinPicker(meal.establishment, locations[meal.stallId], { pinEditorMealId = null }) { point ->
             preferences.edit { putString("stall_pin_${meal.stallId}", point.coordinateText()) }
             pinRevision++
             pinEditorMealId = null
@@ -361,10 +361,196 @@ private fun CheckChip(
 }
 
 @Composable
+private fun MealSortRow(sort: MealSort, onSort: (MealSort) -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                MealSort.entries.forEach { item ->
+                    CheckChip(stringResource(when (item) { MealSort.CHEAPEST -> R.string.cheapest
+                        MealSort.NEAREST -> R.string.nearest; MealSort.BEST_FIT -> R.string.best_fit }),
+                        sort == item, { onSort(item) }, Modifier.weight(1f).testTag("sort_${item.name}"))
+                }
+            }
+}
+
+private data class SurveyItem(val stall: String, val name: String, val price: Long)
+
+@Composable
+private fun CollectedMealResults(budget: Long, origin: StallLocation?, available: Int?, now: Int, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val items = remember(context) {
+        val data = context.assets.open("survey_menu.json").bufferedReader().use { org.json.JSONArray(it.readText()) }
+        List(data.length()) { index ->
+            val row = data.getJSONObject(index)
+            SurveyItem(row.getString("stall"), row.getString("item"), row.getLong("centavos"))
+        }.sortedBy { it.price }
+    }
+    val official = LocalCatalog.current
+    val pins = remember(official) {
+        if (official.isDemo) listOf("Julie's Bakeshop", "Tender Juicy Hotdog", "RC Beef", "Waffle Time").associateWith { canteenEntrance } else official.meals.mapNotNull { meal ->
+            meal.location?.let { meal.establishment to it }
+        }.toMap()
+    }
+    var navigating by rememberSaveable { mutableStateOf<String?>(null) }
+    val matches = items.filter {
+        val distance = origin?.let { start -> pins[it.stall]?.let { end -> metersBetween(start, end) } }
+        it.price <= budget && (distance == null || (distance <= 1000 &&
+            (available == null || walkingMinutes(distance.toInt()) * 2 + 15 <= available)))
+    }
+    var map by rememberSaveable { mutableStateOf(false) }
+    var sort by rememberSaveable { mutableStateOf(MealSort.CHEAPEST) }
+    var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    val quantities = rememberSaveable { mutableStateOf(android.os.Bundle()) }
+    fun key(food: SurveyItem) = food.stall + "|" + food.name
+    fun count(food: SurveyItem) = quantities.value.getInt(key(food), 1)
+    fun distance(food: SurveyItem) = origin?.let { start -> pins[food.stall]?.let { metersBetween(start, it) } }
+    val ordered = when (sort) {
+        MealSort.CHEAPEST -> matches.sortedBy { it.price * count(it) }
+        MealSort.BEST_FIT -> matches.sortedByDescending { it.price * count(it) }
+        MealSort.NEAREST -> matches.sortedBy { distance(it) ?: Double.POSITIVE_INFINITY }
+    }
+    var highlighted by rememberSaveable { mutableStateOf<String?>(null) }
+    val detail = items.find { key(it) == selected }
+    var plan by rememberSaveable(selected) { mutableStateOf(false) }
+    fun backFromDetail() { if (plan) plan = false else selected = null }
+    BackHandler(detail != null && navigating == null) { backFromDetail() }
+    if (detail != null) {
+        val quantity = count(detail)
+        val total = detail.price * quantity
+        val meters = distance(detail)?.toInt()
+        var manualWalk by rememberSaveable(selected) { mutableStateOf("") }
+        val walk = meters?.let { walkingMinutes(it) } ?: manualWalk.toIntOrNull()?.takeIf { it in 1..120 }
+        Page(header = { Header(if (plan) "Your break plan" else "Meal details",
+            if (plan) "${detail.name} · ${detail.stall}" else detail.stall, ::backFromDetail) },
+            footer = {
+                if (detail.stall in pins) PrimaryAction("Walking directions", { navigating = detail.stall }, "directions")
+                if (!plan) OutlinedButton(onClick = { plan = true }, modifier = Modifier.fillMaxWidth().testTag("plan_break")) { Text("Plan my break") }
+            }) {
+            if (plan) {
+                if (meters == null) OutlinedTextField(manualWalk, { manualWalk = it.filter(Char::isDigit).take(3) },
+                    label = { Text("Estimated walk each way (1–120 min)") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                if (walk != null) {
+                    val trip = 2 * walk + 15
+                    PlanBanner(when {
+                        available == null -> "$trip min round trip"
+                        trip <= available -> "Fits your $available min break"
+                        else -> "Over your break by ${trip - available} min"
+                    }, "Estimated return · ${clockLabel(now + trip)}", available == null || trip <= available)
+                    PlanTimeline(listOf(PlanStep(now, "Leave now", "~$walk min walk"),
+                        PlanStep(now + walk, "Arrive at ${detail.stall}", detail.name),
+                        PlanStep(now + walk, "Order and eat", "$quantity × ${pesos(detail.price)} · ${pesos(total)} total"),
+                        PlanStep(now + walk + 15, "Walk back", "~$walk min walk"),
+                        PlanStep(now + trip, "Back where you started", available?.let { "Break ends at ${clockLabel(now + it)}" } ?: "Estimated return")))
+                    Text("Includes 15 minutes to order and eat. Opening hours are unconfirmed.", color = KanapMuted, fontSize = 12.sp)
+                } else Text("Enter your walking time to estimate when you’ll be back.", color = KanapMuted)
+                return@Page
+            }
+            Text(detail.name, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Surface(color = Color.White, shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, KanapBorder)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("${pesos(detail.price)} each")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Quantity", Modifier.weight(1f))
+                        fun update(n: Int) { quantities.value = android.os.Bundle(quantities.value).apply { putInt(key(detail), n) } }
+                        TextButton(onClick = { update(quantity - 1) }, enabled = quantity > 1) { Text("−") }
+                        Text(quantity.toString())
+                        TextButton(onClick = { update(quantity + 1) }, enabled = quantity < Int.MAX_VALUE && detail.price <= budget - total) { Text("+") }
+                    }
+                    Text("Total ${pesos(total)}", fontWeight = FontWeight.Bold)
+                    Text("${pesos(budget - total)} left from ${pesos(budget)}", color = KanapGreen)
+                }
+            }
+            StatusBadge("verified", true)
+            Surface(color = Color.White, shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, KanapBorder)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DetailRow("pin", "Location") { Text(if (pins[detail.stall] == canteenEntrance) "Alangilan campus canteen" else pins[detail.stall]?.coordinateText() ?: "Stall pin pending") }
+                    HorizontalDivider()
+                    DetailRow("clock", "Hours today") { Text("Hours not yet confirmed") }
+                    HorizontalDivider()
+                    DetailRow("walk", "Getting there") { Text(if (meters != null) "~$walk min walk · $meters m (estimate)" else if (detail.stall in pins) "Use your current location to estimate the walk" else "Awaiting a stall pin") }
+                }
+            }
+        }
+    } else if (map) {
+        val food = ordered.find { key(it) == highlighted } ?: ordered.firstOrNull { it.stall in pins } ?: ordered.firstOrNull()
+        val groups = ordered.filter { it.stall in pins }.groupBy { pins.getValue(it.stall) }
+        val markers = groups.map { (point, options) ->
+            val entry = options.find { it == food } ?: options.first()
+            MealPin(key(entry), point, pinLabel(point, options.distinctBy { it.stall }.size, pesos(entry.price * count(entry))),
+                food?.let { pins[it.stall] } == point)
+        }
+        Scaffold(containerColor = KanapCream) { padding ->
+            Column(Modifier.fillMaxSize().padding(padding)) {
+                Box(Modifier.fillMaxWidth().weight(1f)) {
+                    NativeStallMap(markers, food?.let { pins[it.stall] } ?: origin, onMealSelected = { highlighted = it })
+                    Surface(modifier = Modifier.align(Alignment.TopStart).padding(8.dp), onClick = onBack, color = Color.White, shape = CircleShape) { Text("←", Modifier.padding(12.dp)) }
+                    Box(Modifier.align(Alignment.TopCenter).padding(top = 8.dp).width(180.dp)) { MealViewSwitch(true) { map = it } }
+                }
+                Surface(color = Color.White, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(Modifier.align(Alignment.CenterHorizontally).size(36.dp, 4.dp).background(KanapBorder, CircleShape))
+                        if (food != null) {
+                            LocationChoices(groups[pins[food.stall]].orEmpty(), food, { it.stall }, { it.stall },
+                                { "${it.name} · ${pesos(it.price * count(it))}" }, { highlighted = key(it) })
+                            Row {
+                                Text(food.name, Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                                Text(pesos(food.price * count(food)), fontWeight = FontWeight.Bold)
+                            }
+                            Row {
+                                Text(food.stall, Modifier.weight(1f), color = KanapMuted, fontSize = 13.sp)
+                                Text("${pesos(budget - food.price * count(food))} left", color = KanapGreen, fontSize = 13.sp)
+                            }
+                            StatusBadge("verified", true)
+                            if (food.stall !in pins) Text("Official stall pin pending", color = KanapMuted, fontSize = 12.sp)
+                            PrimaryAction("View details", { selected = key(food) }, "map_details")
+                        } else Text("No meals within this budget.")
+                    }
+                }
+            }
+        }
+    } else Page(header = { Header("Meals within ${pesos(budget)}", "${matches.size} options · Alangilan", onBack) }) {
+        if (items.none { it.price <= budget }) {
+            Spacer(Modifier.height(64.dp))
+            AppIcon("bowl", KanapOrange, Modifier.align(Alignment.CenterHorizontally).size(52.dp))
+            Text("Nothing within ${pesos(budget)} yet", Modifier.align(Alignment.CenterHorizontally), fontWeight = FontWeight.Bold)
+            items.minOfOrNull { it.price }?.let { Text("Prices start at ${pesos(it)}.", Modifier.align(Alignment.CenterHorizontally)) }
+            PrimaryAction("Change budget", onBack, "change_budget")
+            return@Page
+        }
+        MealViewSwitch(map, { map = it })
+        if (!map) MealSortRow(sort) { sort = it }
+        if (!map && sort == MealSort.NEAREST && matches.none { distance(it) != null })
+            Text("Nearest needs your location and a stall pin.", color = KanapMuted, fontSize = 12.sp)
+        if (matches.isEmpty()) Text("No meals match this budget and location.")
+        ordered.forEach { food ->
+            val n = count(food)
+            val total = food.price * n
+            Surface(onClick = { selected = key(food) }, color = Color.White, shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, KanapBorder)) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+                    Row {
+                        Text(if (n == 1) food.name else "${food.name} × $n", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                        Text(pesos(total), fontWeight = FontWeight.Bold)
+                    }
+                    Row {
+                        Text(distance(food)?.let { "${food.stall} · ~${it.toInt()} m" } ?: food.stall, Modifier.weight(1f), color = KanapMuted, fontSize = 13.sp)
+                        Text("${pesos(budget - total)} left", color = KanapGreen, fontSize = 13.sp)
+                    }
+                    StatusBadge("verified", true)
+                    HorizontalDivider(Modifier.padding(vertical = 5.dp))
+                    Text(distance(food)?.let { "~${walkingMinutes(it.toInt())} min walk · ${it.toInt()} m" }
+                        ?: if (pins[food.stall] == canteenEntrance) "Alangilan campus canteen" else "Stall pin pending",
+                        fontSize = 12.sp, color = KanapMuted)
+                }
+            }
+        }
+    }
+    navigating?.let { stall -> pins[stall]?.let { WalkingNavigationScreen(it) { navigating = null } } }
+}
+
+@Composable
 private fun BudgetHome(
     budgetText: String, hasError: Boolean, area: SearchArea, duration: Int, deadline: Int,
     onBudgetChange: (String) -> Unit, onSearch: () -> Unit, onChangeArea: () -> Unit,
-    onDuration: (Int) -> Unit, onCustomTime: () -> Unit, locationLabel: String? = null,
+    onDuration: (Int) -> Unit, onCustomTime: () -> Unit, locationLabel: String? = null, collected: Boolean = false,
 ) {
     val parsed = parseBudget(budgetText)
     val errorLabel = stringResource(R.string.budget_error)
@@ -377,14 +563,14 @@ private fun BudgetHome(
             Text(stringResource(R.string.app_name), fontSize = 18.sp, fontWeight = FontWeight.Bold)
         }
     }, footer = {
-        Text(stringResource(R.string.price_notice), color = KanapMuted, fontSize = 11.sp, lineHeight = 15.sp,
+        if (collected) Notice("Collected prices may change. Distances are straight-line estimates.", KanapPeach, KanapOrange, "pin") else Text(stringResource(R.string.price_notice), color = KanapMuted, fontSize = 11.sp, lineHeight = 15.sp,
             textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         PrimaryAction(if (parsed == null) stringResource(R.string.show_meals_default) else
             stringResource(R.string.show_meals, pesos(parsed)), onSearch, "search_button")
     }) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(stringResource(R.string.home_title), fontWeight = FontWeight.Bold, fontSize = 23.sp, lineHeight = 29.sp)
-            Text(stringResource(R.string.home_description), color = KanapMuted, fontSize = 13.sp, lineHeight = 19.sp)
+            Text(if (collected) "What can you eat with your budget?" else stringResource(R.string.home_title), fontWeight = FontWeight.Bold, fontSize = 23.sp, lineHeight = 29.sp)
+            Text(if (collected) "Enter how much you have for one meal. See affordable food nearby and how much you’ll have left." else stringResource(R.string.home_description), color = KanapMuted, fontSize = 13.sp, lineHeight = 19.sp)
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             StepLabel(1, stringResource(R.string.budget_step))
@@ -446,7 +632,7 @@ private fun BudgetHome(
                 Text(stringResource(R.string.change), color = KanapOrange, fontSize = 12.sp)
             }
         }
-        SampleNotice()
+        if (!collected) SampleNotice()
     }
 }
 
@@ -493,13 +679,7 @@ private fun MealResults(
             EmptyContent(budget, area, openNow || withinFive || available != null, onTryBudget, onBack, onClearFilters)
         } else {
             MealViewSwitch(false, onViewChange)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                MealSort.entries.forEach { item ->
-                    CheckChip(stringResource(when (item) { MealSort.CHEAPEST -> R.string.cheapest
-                        MealSort.NEAREST -> R.string.nearest; MealSort.BEST_FIT -> R.string.best_fit }),
-                        sort == item, { onSort(item) }, Modifier.weight(1f).testTag("sort_${item.name}"))
-                }
-            }
+            MealSortRow(sort, onSort)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 ToggleChip(stringResource(R.string.open_now), openNow, onOpenNow, "filter_open")
                 ToggleChip(stringResource(R.string.five_min_walk), withinFive, onWithinFive, "filter_walk")
@@ -768,14 +948,15 @@ private fun MealDetails(meal: MealListing, areaId: String, now: Int, available: 
 }
 
 @Composable
-private fun AreaChooser(selectedId: String, onSelect: (String) -> Unit, onBack: () -> Unit, onContinue: () -> Unit, gps: NavigationLocationState, onCurrent: () -> Unit) {
+private fun AreaChooser(selectedId: String, onSelect: (String) -> Unit, onBack: () -> Unit, onContinue: () -> Unit, gps: NavigationLocationState, onCurrent: () -> Unit, collected: Boolean = false) {
     val context = LocalContext.current
     Page(
         header = { Header(stringResource(R.string.choose_area), stringResource(R.string.manual_location), onBack) },
         footer = {
             PrimaryAction(stringResource(R.string.continue_area), onContinue, "continue_area")
             OutlinedButton(
-                onClick = { context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) },
+                onClick = { context.startActivity(if (!gps.enabled || gps.precise) Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+                    else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", context.packageName, null))) },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 border = BorderStroke(1.dp, KanapOrange),
             ) {
@@ -785,14 +966,14 @@ private fun AreaChooser(selectedId: String, onSelect: (String) -> Unit, onBack: 
             }
         },
     ) {
-        Notice(if (gps.usable) "Location ready. Use your position or choose an area." else if (gps.permitted) "Getting your location… Check that Location is on." else "Location access is off. Choose an area or allow access.", KanapBlueTint, KanapBlue, "pin")
+        Notice(if (gps.usable) "Location ready. Use your position or choose an area." else if (!gps.enabled) "Device location is off. Turn it on in settings." else if (gps.permitted && !gps.precise) "Approximate location is on. Allow precise location for walking directions." else if (gps.permitted) "Waiting for a precise GPS signal…" else "Location access is off. Choose an area or allow access.", KanapBlueTint, KanapBlue, "pin")
         OutlinedButton(onClick = onCurrent, modifier = Modifier.fillMaxWidth().testTag("use_current_location")) {
             Text(if (selectedId == "gps") "✓ Use my current location" else "Use my current location")
         }
         if (selectedId == "gps" && gps.usable) Text("${gps.fix!!.point.coordinateText()} · accuracy ±${gps.fix!!.accuracyMeters.toInt()} m", fontSize = 12.sp, color = KanapMuted)
         Text(stringResource(R.string.area_title), fontWeight = FontWeight.Bold, fontSize = 25.sp, lineHeight = 31.sp)
         Text(stringResource(R.string.area_description), color = KanapMuted, fontSize = 14.sp, lineHeight = 21.sp)
-        searchAreas.forEach { area ->
+        (if (collected) listOf(SearchArea("campus", "All Alangilan stalls", "Alangilan")) else searchAreas).forEach { area ->
             val selected = area.id == selectedId
             val mealCount = LocalCatalog.current.meals.count { area.id in it.sampleDistances }
             Surface(
@@ -807,7 +988,7 @@ private fun AreaChooser(selectedId: String, onSelect: (String) -> Unit, onBack: 
                     AppIcon("pin", if (selected) KanapOrange else KanapMuted, Modifier.size(22.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(area.name, fontWeight = FontWeight.Medium, fontSize = 14.sp)
-                        Text(pluralStringResource(R.plurals.area_listing_count, mealCount, mealCount),
+                        Text(if (collected) "Browse collected prices" else pluralStringResource(R.plurals.area_listing_count, mealCount, mealCount),
                             color = KanapMuted, fontSize = 12.sp)
                     }
                     if (selected) AppIcon("check", KanapOrange, Modifier.size(20.dp))
