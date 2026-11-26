@@ -51,7 +51,7 @@ internal fun SupabaseCatalogApp() {
         Column(Modifier.fillMaxSize()) {
             if (settings != null) {
                 Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(stringResource(if (loading) R.string.catalog_refreshing else if (cached || failed) R.string.catalog_cached else R.string.catalog_connected),
+                    Text(if (currentCatalog.isEmpty() && !loading) "Showing bundled listings · no published meals" else stringResource(if (loading) R.string.catalog_refreshing else if (cached || failed) R.string.catalog_cached else R.string.catalog_connected),
                         modifier = Modifier.weight(1f).padding(vertical = 12.dp), style = MaterialTheme.typography.bodySmall)
                     if (!loading) TextButton(onClick = { retry++ }) { Text(stringResource(R.string.refresh_catalog)) }
                 }
