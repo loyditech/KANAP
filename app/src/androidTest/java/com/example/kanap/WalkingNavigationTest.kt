@@ -23,6 +23,31 @@ class WalkingNavigationTest {
         listOf(WalkingStep("Head north", 0, 1), WalkingStep("Turn right", 1, 2), WalkingStep("Arrive", 2, 2)),
         220.0, 180.0, "openrouteservice")
 
+    @Test fun alreadyAtStallCanFinishWithoutFetchingRoute() {
+        val gps = fix()
+        var closed = false
+        compose.setContent { KANAPTheme { WalkingNavigationContent(end, gps, {}, null, { closed = true }) } }
+        compose.onNodeWithText("You’ve arrived").assertDoesNotExist()
+        compose.runOnIdle { gps.fix = NavigationFix(end, 8f, gps.elapsedMillis) }
+        compose.onNodeWithText("You’ve arrived").assertIsDisplayed()
+        compose.onNodeWithTag("start_navigation").assertDoesNotExist()
+        compose.onNodeWithText("View break plan").performClick()
+        assertTrue(closed)
+    }
+
+    @Test fun completedWalkOffersDoneAndFinishesPlan() {
+        var finished = false
+        compose.setContent { KANAPTheme {
+            MealDetails(sampleMeals.first(), "campus", 725, 30, 10000,
+                startInPlan = true, onFinish = { finished = true }, onDismiss = {})
+        } }
+        compose.onNodeWithText("Your break plan").assertIsDisplayed()
+        compose.onNodeWithText("Order and eat").assertExists()
+        compose.onNodeWithTag("walking_directions").assertDoesNotExist()
+        compose.onNodeWithTag("finish_break").performClick()
+        assertTrue(finished)
+    }
+
     @Test fun missingConnectionShowsPinWithoutPretendingToNavigate() {
         var closed = false
         compose.setContent { KANAPTheme { WalkingNavigationContent(end, fix(), {}, null, { closed = true }) } }

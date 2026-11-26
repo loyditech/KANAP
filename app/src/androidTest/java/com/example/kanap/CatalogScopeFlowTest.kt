@@ -15,13 +15,21 @@ import org.junit.Test
 class CatalogScopeFlowTest {
     @get:Rule val compose = createComposeRule()
 
-    @Test fun demoReportCannotPretendItWasSubmitted() {
+    @Test fun mealDetailsOmitsReportAction() {
         compose.setContent { KANAPTheme { KanapApp(false, 725) } }
         compose.onNodeWithTag("search_button").performClick()
         compose.onNodeWithTag("meal_egg").performScrollTo().performClick()
-        compose.onNodeWithTag("report_meal").performScrollTo().performClick()
-        compose.onNodeWithText("Browsing stays guest-only. Community reports need a verified email sign-in and team review. Reporting is not available in this preview yet.").assertIsDisplayed()
+        compose.onNodeWithTag("report_meal").assertDoesNotExist()
         compose.onNodeWithTag("submit_report").assertDoesNotExist()
+    }
+
+    @Test fun pickerHighlightsAnEligibleMealAndOpensDetails() {
+        compose.setContent { KANAPTheme { KanapApp(false, 725) } }
+        compose.onNodeWithTag("search_button").performClick()
+        compose.onNodeWithTag("pick_meal").performScrollTo().performClick()
+        compose.onNodeWithText("Your pick").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("View meal details").performScrollTo().performClick()
+        compose.onNodeWithTag("close_details").assertExists()
     }
 
     @Test fun sharedCatalogHasNoGuestPinEditor() {
