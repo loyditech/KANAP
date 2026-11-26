@@ -20,10 +20,10 @@ internal fun FoodPhoto(meal: MealListing, modifier: Modifier = Modifier, compact
     var failed by remember(meal.photoUrl) { mutableStateOf(false) }
     var loading by remember(meal.photoUrl) { mutableStateOf(meal.photoUrl != null) }
     var retry by remember(meal.photoUrl) { mutableIntStateOf(0) }
+    if (compact && (meal.photoUrl == null || failed)) return
     Box(modifier.clip(MaterialTheme.shapes.medium).background(KanapPeach), contentAlignment = Alignment.Center) {
         if (meal.photoUrl == null || failed) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                AppIcon("bowl", KanapOrange, Modifier.size(if (compact) 28.dp else 44.dp))
                 Text(stringResource(if (failed) R.string.photo_unavailable else R.string.no_photo), color = KanapMuted, fontSize = 10.sp)
                 if (failed && !compact) TextButton(onClick = { failed = false; loading = true; retry++ }) {
                     Text(stringResource(R.string.retry_photo))
