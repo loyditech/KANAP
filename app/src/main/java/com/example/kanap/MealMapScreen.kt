@@ -123,6 +123,7 @@ internal fun MealMapScreen(
     withinFive: Boolean,
     onOpenNow: () -> Unit,
     onWithinFive: () -> Unit,
+    onArrival: (MealListing) -> Unit,
     onList: () -> Unit,
     onBack: () -> Unit,
     onMeal: (MealListing) -> Unit,
@@ -289,7 +290,7 @@ internal fun MealMapScreen(
                             }
                         }
                     }
-                    DirectionsButton(location)
+                    DirectionsButton(location) { onArrival(meal) }
                 }
             }
         }
@@ -349,7 +350,7 @@ internal fun MealViewSwitch(isMap: Boolean, onChange: (Boolean) -> Unit) {
 }
 
 @Composable
-internal fun DirectionsButton(location: StallLocation?) {
+internal fun DirectionsButton(location: StallLocation?, onArrival: () -> Unit) {
     var open by rememberSaveable(location) { mutableStateOf(false) }
     Button(
         onClick = { open = true },
@@ -358,7 +359,7 @@ internal fun DirectionsButton(location: StallLocation?) {
     ) {
         Text(stringResource(R.string.walking_directions), fontSize = 13.sp)
     }
-    if (open && location != null) WalkingNavigationScreen(location) { open = false }
+    if (open && location != null) WalkingNavigationScreen(location, { open = false; onArrival() }) { open = false }
 }
 
 @Composable
