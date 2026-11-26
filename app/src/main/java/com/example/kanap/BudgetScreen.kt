@@ -393,17 +393,76 @@ private fun <T : Any> MealChoices(
     if (options.isEmpty()) return
     var picked by remember(options) { mutableStateOf<T?>(null) }
     var expanded by rememberSaveable { mutableStateOf<String?>(null) }
-    Column(Modifier.fillMaxWidth().background(KanapPeach, RoundedCornerShape(16.dp)).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        picked?.let { meal ->
-            Text("Your pick", color = KanapOrange, fontWeight = FontWeight.SemiBold)
-            Text(name(meal), fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Text("${stall(meal)} · ${price(meal)}")
-            TextButton(onClick = { onOpen(meal) }) { Text("View meal details") }
+    Column(
+        Modifier.fillMaxWidth().background(KanapPeach, RoundedCornerShape(16.dp)).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        val currentPick = picked
+        if (currentPick == null) {
+            PrimaryAction("Pick for me", {
+                picked = options.randomOrNull()
+            }, "pick_meal")
+        } else {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "Your pick",
+                    color = KanapOrange,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 12.sp,
+                )
+                Text(
+                    "Clear",
+                    color = KanapMuted,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.clickable { picked = null },
+                )
+            }
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top,
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(name(currentPick), fontSize = 19.sp, fontWeight = FontWeight.Bold, color = KanapInk)
+                    Text(stall(currentPick), fontSize = 13.sp, color = KanapMuted)
+                }
+                Text(
+                    price(currentPick),
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = KanapOrange,
+                )
+            }
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(
+                    onClick = { onOpen(currentPick) },
+                    shape = RoundedCornerShape(24.dp),
+                    border = BorderStroke(1.dp, KanapOrange),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = KanapOrange),
+                    modifier = Modifier.weight(1f).heightIn(min = 46.dp),
+                ) {
+                    Text("View details", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                }
+                Button(
+                    onClick = {
+                        picked = options.filter { it != picked }.randomOrNull() ?: options.first()
+                    },
+                    shape = RoundedCornerShape(24.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = KanapOrange, contentColor = Color.White),
+                    modifier = Modifier.weight(1f).heightIn(min = 46.dp).testTag("pick_meal"),
+                ) {
+                    Text("Pick again", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                }
+            }
         }
-        PrimaryAction(if (picked == null) "Pick for me" else "Pick again", {
-            picked = options.filter { it != picked }.randomOrNull() ?: options.first()
-        }, "pick_meal")
     }
     options.groupBy(stall).forEach { (vendor, menu) ->
         Text(vendor, fontSize = 20.sp, fontWeight = FontWeight.Bold,
@@ -414,7 +473,6 @@ private fun <T : Any> MealChoices(
         }
     }
 }
-
 private data class SurveyItem(val stall: String, val name: String, val price: Long)
 
 /** Price, money left, quantity stepper and total in one organised card. */
