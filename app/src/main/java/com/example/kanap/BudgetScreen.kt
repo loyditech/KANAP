@@ -675,23 +675,103 @@ private fun CollectedMealResults(budget: Long, origin: StallLocation?, available
                 return@Page
             }
             if (plan) {
-                if (meters == null) OutlinedTextField(manualWalk, { manualWalk = it.filter(Char::isDigit).take(3) },
-                    label = { Text("Estimated walk each way (1–120 min)") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                val presetWalks = listOf(2, 5, 10, 15)
+                var customWalkMode by rememberSaveable(selected) { mutableStateOf(false) }
+
+                if (meters == null) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Estimated walk each way", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            val selectedPreset = if (!customWalkMode) manualWalk.toIntOrNull()?.takeIf { it in presetWalks } else null
+                            presetWalks.forEach { preset ->
+                                Choice(
+                                    label = "${preset}m",
+                                    chosen = selectedPreset == preset,
+                                    onClick = {
+                                        customWalkMode = false
+                                        manualWalk = preset.toString()
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            Choice(
+                                label = "Custom",
+                                chosen = customWalkMode || (manualWalk.isNotEmpty() && selectedPreset == null),
+                                onClick = { customWalkMode = true },
+                                modifier = Modifier.weight(1.2f),
+                            )
+                        }
+                        if (customWalkMode || (manualWalk.isNotEmpty() && manualWalk.toIntOrNull() !in presetWalks)) {
+                            OutlinedTextField(
+                                value = manualWalk,
+                                onValueChange = { manualWalk = it.filter(Char::isDigit).take(3) },
+                                label = { Text("Walk each way (1–120 min)") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                }
+
                 if (walk != null) {
                     val trip = 2 * walk + 15
-                    PlanBanner(when {
-                        available == null -> "$trip min round trip"
-                        trip <= available -> "Fits your $available min break"
-                        else -> "Over your break by ${trip - available} min"
-                    }, "Estimated return · ${clockLabel(now + trip)}", available == null || trip <= available)
-                    PlanTimeline(listOf(PlanStep(now, "Leave now", "~$walk min walk"),
-                        PlanStep(now + walk, "Arrive at ${detail.stall}", detail.name),
-                        PlanStep(now + walk, "Order and eat", "$quantity × ${pesos(detail.price)} · ${pesos(total)} total"),
-                        PlanStep(now + walk + 15, "Walk back", "~$walk min walk"),
-                        PlanStep(now + trip, "Back where you started", available?.let { "Break ends at ${clockLabel(now + it)}" } ?: "Estimated return")))
-                    Text("Includes 15 minutes to order and eat. " + (stallHours[detail.stall]?.let { "Stall hours: $it." } ?: "Opening hours are unconfirmed."), color = KanapMuted, fontSize = 12.sp)
-                } else Text("Enter your walking time to estimate when you’ll be back.", color = KanapMuted)
+                    PlanBanner(
+                        when {
+                            available == null -> "$trip min round trip"
+                            trip <= available -> "Fits your $available min break"
+                            else -> "Over your break by ${trip - available} min"
+                        },
+                        "Estimated return · ${clockLabel(now + trip)}",
+                        available == null || trip <= available,
+                    )
+                    Text(
+                        "~$walk min walk each way + 15 min order & eat = $trip min total",
+                        color = KanapMuted,
+                        fontSize = 12.sp,
+                    )
+                    PlanTimeline(
+                        listOf(
+                            PlanStep(now, "Leave now", "~$walk min walk"),
+                            PlanStep(now + walk, "Arrive at ${detail.stall}", detail.name),
+                            PlanStep(now + walk, "Order and eat", "$quantity × ${pesos(detail.price)} · ${pesos(total)} total"),
+                            PlanStep(now + walk + 15, "Walk back", "~$walk min walk"),
+                            PlanStep(
+                                now + trip,
+                                "Back where you started",
+                                available?.let { "Break ends at ${clockLabel(now + it)}" } ?: "Estimated return",
+                            ),
+                        ),
+                    )
+                    Text(
+                        "Includes 15 minutes to order and eat. " +
+                                (stallHours[detail.stall]?.let { "Stall hours: $it." } ?: "Opening hours are unconfirmed."),
+                        color = KanapMuted,
+                        fontSize = 12.sp,
+                    )
+                } else {
+                    Surface(
+                        color = Color.White,
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, KanapBorder),
+                    ) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text("Preview your return time", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                            Text(
+                                "Pick a walking time above to see when to leave, order, and head back. Every plan includes ~15 minutes to order and eat.",
+                                color = KanapMuted,
+                                fontSize = 12.sp,
+                                lineHeight = 18.sp,
+                            )
+                            stallHours[detail.stall]?.let { hours ->
+                                Text("Stall hours: $hours", color = KanapMuted, fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
                 return@Page
             }
             Text(detail.name, fontSize = 24.sp, fontWeight = FontWeight.Bold)
