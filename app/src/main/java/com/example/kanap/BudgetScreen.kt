@@ -956,8 +956,22 @@ private fun MealResults(
     userFix: NavigationFix? = null, waitingForLocation: Boolean = false, onArrival: (MealListing) -> Unit = {},
 ) {
     if (mapSelected && meals.isNotEmpty()) {
-        MealMapScreen(budget, area, meals, locations, onArrival,
-            { onViewChange(false) }, onBack, onMeal, onSetPin, userFix)
+        MealMapScreen(
+            budget = budget,
+            area = area,
+            meals = meals,
+            locations = locations,
+            openNow = false,
+            withinFive = false,
+            onOpenNow = {},
+            onWithinFive = {},
+            onArrival = onArrival,
+            onList = { onViewChange(false) },
+            onBack = onBack,
+            onMeal = onMeal,
+            onSetPin = onSetPin,
+            userFix = userFix,
+        )
         return
     }
     val subtitle = if (available != null && meals.isNotEmpty()) stringResource(R.string.fits_break, available, area.shortName)
@@ -1293,7 +1307,35 @@ internal fun MealDetails(
                         DetailRow("walk", "Getting there") {
                             when {
                                 liveMeters != null && userFix != null -> {
-                                    Text("~$walk min walk · ~$liveMeters m (estimate)", fontSize = 14.sp)
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = "~$walk min walk",
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = KanapInk,
+                                        )
+                                        Text(
+                                            text = "~$liveMeters m",
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = KanapOrange,
+                                        )
+                                        Surface(
+                                            color = KanapPeach,
+                                            shape = RoundedCornerShape(8.dp),
+                                        ) {
+                                            Text(
+                                                text = "estimate",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = KanapOrange,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                            )
+                                        }
+                                    }
                                     Text(
                                         "Live GPS (±${userFix.accuracyMeters.toInt()} m)",
                                         fontSize = 12.sp,
