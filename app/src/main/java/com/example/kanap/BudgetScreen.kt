@@ -142,7 +142,24 @@ fun KanapApp(startWithOnboarding: Boolean? = null, clockMinutes: Int? = null, co
     val (gps, requestGps) = rememberNavigationLocation()
     var useGps by rememberSaveable { mutableStateOf(false) }
     var draftGps by rememberSaveable { mutableStateOf(false) }
-    val currentFix = gps.fix?.takeIf { gps.usable }
+
+    // Dual-edge debounce on gps.usable so borderline ticks don't rapidly flip currentFix / waitingForLocation.
+    val rawUsable = gps.usable
+    var stableUsable by remember { mutableStateOf(rawUsable) }
+    LaunchedEffect(rawUsable, gps.enabled, gps.foreground, gps.permitted) {
+        if (!gps.foreground || !gps.enabled || !gps.permitted) {
+            stableUsable = false
+            return@LaunchedEffect
+        }
+        if (rawUsable == stableUsable) return@LaunchedEffect
+        delay(2_500L)
+        if (gps.usable == rawUsable) {
+            stableUsable = rawUsable
+        }
+    }
+
+    val currentFix = if (stableUsable) gps.fix else null
+    val fallbackFix = if (gps.enabled && gps.permitted) gps.fix else null
     val context = LocalContext.current
     val preferences = remember(context) { context.getSharedPreferences("kanap_local", 0) }
     var screen by rememberSaveable { mutableStateOf(
@@ -218,12 +235,12 @@ fun KanapApp(startWithOnboarding: Boolean? = null, clockMinutes: Int? = null, co
             { draftAreaId = it; draftGps = false }, { screen = "home" },
             { areaId = draftAreaId; useGps = draftGps; screen = "home" }, gps,
             { draftGps = true; if (!gps.precise) requestGps() }, collected)
-        else -> if (collected) CollectedMealResults(activeBudget, if (useGps) currentFix?.point else null, available, now) { screen = "home" } else MealResults(activeBudget, area, meals, sort, available, now,
+        else -> if (collected) CollectedMealResults(activeBudget, if (useGps) (currentFix ?: fallbackFix)?.point else null, available, now) { screen = "home" } else MealResults(activeBudget, area, meals, sort, available, now,
             { sortName = it.name },
             { screen = "home" }, { selectedMealId = it.id },
             { budgetText = "50"; activeBudget = 5000 },
             { activeDuration = 0; duration = 0 },
-            mapViewSelected, { mapViewSelected = it }, locations, { pinEditorMealId = it.id }, if (useGps) currentFix else null, useGps && currentFix == null, { arrivalPlan = true; selectedMealId = it.id })
+            mapViewSelected, { mapViewSelected = it }, locations, { pinEditorMealId = it.id }, if (useGps) (currentFix ?: fallbackFix) else null, useGps && currentFix == null, { arrivalPlan = true; selectedMealId = it.id })
     }
     if (showTimeSheet) CustomTimeSheet(duration, deadline, now,
         onDismiss = { showTimeSheet = false },
@@ -236,7 +253,7 @@ fun KanapApp(startWithOnboarding: Boolean? = null, clockMinutes: Int? = null, co
             available = available,
             budget = activeBudget,
             location = locations[meal.stallId],
-            userFix = currentFix,
+            userFix = currentFix ?: fallbackFix,
             onSetPin = { selectedMealId = null; pinEditorMealId = meal.id },
             startInPlan = arrivalPlan,
             onFinish = { selectedMealId = null; arrivalPlan = false; screen = "home" },
