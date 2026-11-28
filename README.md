@@ -1,121 +1,96 @@
  
 <div align="center">
+<img width="412" alt="kanap_icon" src="https://github.com/user-attachments/assets/f8b935de-8741-4582-b2bc-9998066b79dc" />
 
-# K A N A P
 
-### Find the nearest places to buy food, and pick the cheapest one.
+# Find the nearest places to buy food, and pick the cheapest one.
 
-**What can you eat right now?**
 
-</div>
-
----
-
-## About
-
-**KANAP** uses your location to find nearby food spots, comparing prices and distance so you can quickly find affordable meals without going over budget.
-
-Perfect for students looking to save money on everyday meals.
+**KANAP** uses your location to find nearby food spots, comparing prices and distance so you can quickly find affordable meals without going over budget. Perfect for students looking to save money on everyday meals.
 
 **No account needed. Just start.**
 
----
+
+</div>
+
+
 
 ## How KANAP Works
 
-Three quick steps to your next affordable meal:
-
-**1. Set Your Budget & Time**
-
-    Tell us how much you're willing to spend and how far you're willing to walk.
-
-**2. Compare Your Options**
-
-    Browse nearby food spots and compare prices, walking times, and opening hours.
-
-**3. Go & Eat**
-
-    Choose the best option for your budget, head over, and enjoy your meal!
+### First time users get a quick tutorial on how to find their next meal
 
 <p align="center">
-  <img width="250" alt="How KANAP works" src="https://github.com/user-attachments/assets/7b40f98a-ca4e-4e4c-bb36-d6056c22b83b" />
+  <img width="250" alt="Tutorial" src="https://github.com/user-attachments/assets/0b11c799-b4a1-47fc-b881-957fcf0280f2" />
 </p>
 
----
+### Set Your Budget & Time
 
-## Screenshots & Features
+Enter your budget (not exceeding ₱500) or select a preset one (₱50, ₱75, ₱100, ₱150, ₱200), then tell KANAP how much time you have using preset time or set your own, or input what time you want to return.
+<p align="center">
+ <img width="250" alt="Dashboard" src="https://github.com/user-attachments/assets/ec05f87d-af44-432f-a4cf-0939ac1f12be" />
+ <img width="250" alt="Custom Time" src="https://github.com/user-attachments/assets/99c673ec-24bd-4678-9141-bf82c8ded7de" />
+ <img width="250" alt="Back By" src="https://github.com/user-attachments/assets/b19e067a-53ee-4bad-aa8e-e7a21139a6a5" />
 
-### 01. Set Your Budget & Time
+</p>
 
-Enter your budget for one meal or tap a quick amount (₱50, ₱75, ₱100, ₱150, ₱200), then tell KANAP how much break time you have.
+### See Your Options
+
+The next screen displays available meals nearby, with filters for user preferences, and a “Pick for me“ button for recommendations.
+Users can pick the cheapest, nearest, or best fit meal for them from the top.
 
 <p align="center">
-  <img width="250" alt="Budget screen" src="https://github.com/user-attachments/assets/1a0d8f94-b7e5-4e46-b15f-a877f67bcf6f" />
+ <img width="250" alt="P25" src="https://github.com/user-attachments/assets/053de3fd-d408-4501-8830-05cdb4fe12dc" />
+ <img width="250" alt="Nearest" src="https://github.com/user-attachments/assets/c54b9e0a-a026-4409-8999-e32821a7e253" />
+<img width="250" alt="Best FIt" src="https://github.com/user-attachments/assets/b93905b9-3bfa-4d1f-ae8f-148691f8ee1a" />
 </p>
 
-### 02. See What Fits
+### Check the Details
 
-Meals within your budget are listed with price, money left over, walking time, distance, and opening hours.
-
-Each listing is tagged **Verified** or **Community-reported**.
-
-Sort by **Cheapest**, **Nearest**, or **Best use**, and narrow results with **Open now** and **≤5 min walk** filters.
+Tap a meal to quickly see how much you'd need if you want to buy more than one of it. The page also displays which store sells it and what time it's available. 
 
 <p align="center">
-  <img width="250" alt="Meal results list" src="https://github.com/user-attachments/assets/3a80b451-d859-4b5a-b35f-67ad2c0f2fb2" />
-  &nbsp;&nbsp;
-  <img width="250" alt="Filters applied" src="https://github.com/user-attachments/assets/a4d344c6-5a6a-47f2-a69a-5b5ccd7c3e95" />
+ <img width="250" alt="Meal Details" src="https://github.com/user-attachments/assets/22839fda-c058-47af-b831-89d13bc2fc7c" />
 </p>
 
-### 03. Check the Details
+### Go & Eat
 
-Tap a meal to see its reported hours and a timeline showing whether it fits your break: leave, arrive, eat, and get back.
+KANAP uses your location to determine the best path towards the store selling the meal.
 
 <p align="center">
-  <img width="250" alt="Meal details" src="https://github.com/user-attachments/assets/f5e1af4e-5d18-4bf5-861a-b7a86c203dd6" />
+ <img width="250" alt="Map Route Warning" src="https://github.com/user-attachments/assets/89fab6c6-4579-4d4a-bc8e-e170b0c9bcc0" />
+ <img width="250" alt="Walking Directions" src="https://github.com/user-attachments/assets/02d339ff-eaea-4c97-906a-d8343b8c297b" />
 </p>
 
-### 04. Go & Eat
+### Enjoy your meal
 
-Get a full break plan with times for each step, and open walking directions when you're ready.
+After arriving, KANAP will notify you (both in-app and through notification) that you've arrived at your destination
 
 <p align="center">
-  <img width="250" alt="Break plan" src="https://github.com/user-attachments/assets/1809dc38-ee37-4acb-af37-e1cd800fed4f" />
+  <img width="250" alt="You've Arrived" src="https://github.com/user-attachments/assets/726655fe-b4bb-4e40-be41-4ca9f99d4726" />
 </p>
 
-### 05. Explore the Map
 
-Prefer a map? Switch from **List** to **Map** to see food spots (like canteens and their stalls) around campus and browse meals right from the map.
-
-<p align="center">
-  <img width="250" alt="Map view" src="https://github.com/user-attachments/assets/61d7121f-c174-43df-86d3-a99b229cc331" />
-</p>
-
----
 
 ## Key Features
 
-| Feature | Description |
+| Miscellaneous Features | Pages |
 |:--|:--|
-| **Budget-first search** | Quick amount buttons and customizable budgets |
-| **Break-time aware** | Only shows meals you can eat and get back from in time |
-| **Walking estimates** | Estimated walking time and distance |
-| **Opening hours** | Reported hours and an Open now filter |
-| **Listing reliability** | Verified and community-reported listings |
-| **Map & List views** | Browse food spots in your preferred layout |
-| **Break planner** | Step-by-step schedules with walking directions |
+| You can also view a map of available stores in your area. The price shown above the store is the meal best fit for you, depending on your filter | <img width="450" alt="Map" src="https://github.com/user-attachments/assets/45b9eead-08f2-4260-b1ac-80202d603e4f" /> |
+| Get a warning if you'll go over your allotted time | <img width="450" alt="Overtime Warning" src="https://github.com/user-attachments/assets/6baea28e-ef83-4a37-97bc-9e825e5b5e94" /> |
+| Set a reminder to leave at a certain time | <img width="450" alt="Break" src="https://github.com/user-attachments/assets/3c71fde9-dbe3-4d78-91cf-3be91ad29b53" /> |
+| Use the app offline by selecting the area instead of using your location, though you won't be able to get a route or track your location on the map | <img width="450" alt="Choose Location" src="https://github.com/user-attachments/assets/8b6e562a-801e-4343-a74e-da9dba9297d6" /> |
 
----
 
 ## Notes & Limitations
 
-- Walk times are estimates based on your selected area, not GPS: straight-line distance × 1.3 ÷ 80 m/min. Allow extra time for queues.
+- KANAP does not require user login or account registration so preferences aren't saved.
+- The application is exclusively developed for Android, with no iOS or web version.
+- Its coverage is limited to Alangilan, Batangas City.
+- Distance and walking time are estimates and may vary by a few minutes depending on actual walking conditions.
+- Location accuracy may decrease indoors.
 - Prices and hours are reported and may change.
 - Screenshots use demo data (sample prices, hours, distances, and verification labels) for testing only.
 
----
-
 ## Credits
-
 Map powered by **[MapLibre](https://maplibre.org/)**.
 
