@@ -1,0 +1,1 @@
+<resources><style name="Theme.KANAP.Starting" parent="@style/Theme.KANAP"><item name="android:windowBackground">@drawable/startup_background</item></style></resources>
