@@ -41,6 +41,7 @@ internal data class MealListing(
     val includesDrink: Boolean = false,
     val priceStatus: String = if (teamChecked) "verified" else "community_reported",
     val stallId: String = establishment,
+    val lastCheckedDate: String? = null,
 )
 
 /** Demo catalog used when the shared catalog is not configured; stall coordinates are omitted. */
