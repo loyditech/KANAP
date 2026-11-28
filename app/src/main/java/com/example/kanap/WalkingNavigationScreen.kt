@@ -35,7 +35,7 @@ import kotlin.math.ceil
 import kotlin.math.max
 
 @Composable
-internal fun WalkingNavigationScreen(destination: StallLocation, onDone: () -> Unit, onDismiss: () -> Unit) {
+internal fun WalkingNavigationScreen(destination: StallLocation, onDone: () -> Unit, onDetected: () -> Unit = {}, onDismiss: () -> Unit) {
     val (gps, requestLocation) = rememberNavigationLocation()
     val settings = remember {
         if (BuildConfig.SUPABASE_URL.isBlank() || BuildConfig.SUPABASE_PUBLISHABLE_KEY.isBlank()) null
@@ -45,6 +45,10 @@ internal fun WalkingNavigationScreen(destination: StallLocation, onDone: () -> U
     val publicRouter = remember { WalkingRouteApi(null) }
     var allowed by rememberSaveable { mutableStateOf(false) }
 
+    val context = LocalContext.current
+    val notificationPermission = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { allowed = true }
     if (!allowed) {
         AlertDialog(
             onDismissRequest = onDismiss,
@@ -59,7 +63,11 @@ internal fun WalkingNavigationScreen(destination: StallLocation, onDone: () -> U
                 )
             },
             confirmButton = {
-                TextButton(onClick = { allowed = true }) {
+                TextButton(onClick = {
+                    if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                        notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                    else allowed = true
+                }) {
                     Text("Show route", color = KanapOrange, fontWeight = FontWeight.SemiBold)
                 }
             },
@@ -83,6 +91,7 @@ internal fun WalkingNavigationScreen(destination: StallLocation, onDone: () -> U
                 }
             },
             onDismiss = onDismiss,
+            onDetected = onDetected,
             onDone = onDone,
         )
     }
@@ -97,6 +106,7 @@ internal fun WalkingNavigationContent(
     loadRoute: (suspend (StallLocation, StallLocation) -> WalkingRoute)?,
     onDismiss: () -> Unit,
     elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
+    onDetected: () -> Unit = {},
     onDone: () -> Unit = onDismiss,
 ) {
     var route by remember { mutableStateOf<WalkingRoute?>(null) }
@@ -168,12 +178,14 @@ internal fun WalkingNavigationContent(
 
     LaunchedEffect(arrived) {
         if (arrived) {
+            onDetected()
+            notifyStallArrival(context)
             val vibrator = context.getSystemService(Vibrator::class.java)
             if (Build.VERSION.SDK_INT >= 26) {
-                vibrator?.vibrate(VibrationEffect.createOneShot(300, VibrationEffect.DEFAULT_AMPLITUDE))
+                vibrator?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 250, 120, 350), -1))
             } else {
                 @Suppress("DEPRECATION")
-                vibrator?.vibrate(300)
+                vibrator?.vibrate(longArrayOf(0, 250, 120, 350), -1)
             }
         }
     }
