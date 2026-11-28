@@ -444,6 +444,7 @@ private fun <T : Any> MealChoices(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Top,
             ) {
+                FoodIcon(name(currentPick), stall(currentPick), Modifier.size(44.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(name(currentPick), fontSize = 19.sp, fontWeight = FontWeight.Bold, color = KanapInk)
                     Text(stall(currentPick), fontSize = 13.sp, color = KanapMuted)
@@ -490,7 +491,7 @@ private fun <T : Any> MealChoices(
         }
     }
 }
-private data class SurveyItem(val stall: String, val name: String, val price: Long)
+private data class SurveyItem(val stall: String, val name: String, val price: Long, val status: String = "verified", val checked: Boolean = true, val checkedDate: String? = null)
 
 /** Price, money left, quantity stepper and total in one organised card. */
 @Composable
@@ -686,21 +687,23 @@ private fun CollapsibleSheet(
 @Composable
 private fun CollectedMealResults(budget: Long, origin: StallLocation?, available: Int?, now: Int, onBack: () -> Unit) {
     val context = LocalContext.current
-    val items = remember(context) {
+    val catalog = LocalCatalog.current
+    val live = catalog.meals.takeIf { !catalog.isDemo && it.isNotEmpty() }
+    val items = if (live != null) remember(live) { live.map { SurveyItem(it.establishment, it.name, it.priceMinor, it.priceStatus, it.teamChecked, it.lastCheckedDate) } } else remember(context) {
         val data = context.assets.open("survey_menu.json").bufferedReader().use { org.json.JSONArray(it.readText()) }
         List(data.length()) { index ->
             val row = data.getJSONObject(index)
             SurveyItem(row.getString("stall"), row.getString("item"), row.getLong("centavos"))
         }.sortedBy { it.price }
     }
-    val stallHours = remember(context) {
+    val stallHours = if (live != null) remember(live) { live.filter { it.opensAt >= 0 && it.closesAt >= 0 }.associate { it.establishment to "${clockLabel(it.opensAt)} – ${clockLabel(it.closesAt)}" } } else remember(context) {
         val json = context.assets.open("stall_hours.json").bufferedReader().use { org.json.JSONObject(it.readText()) }
         json.keys().asSequence().associateWith { name ->
             val hours = json.getJSONArray(name)
             "${clockLabel(hours.getInt(0))} – ${clockLabel(hours.getInt(1))}"
         }
     }
-    val pins = remember(context) {
+    val pins = if (live != null) remember(live) { live.mapNotNull { meal -> meal.location?.let { meal.establishment to it } }.toMap() } else remember(context) {
         val json = context.assets.open("stall_locations.json").bufferedReader().use { org.json.JSONObject(it.readText()) }
         json.keys().asSequence().associateWith { name ->
             val point = json.getJSONArray(name)
@@ -732,21 +735,30 @@ private fun CollectedMealResults(budget: Long, origin: StallLocation?, available
     var plan by rememberSaveable(selected) { mutableStateOf(false) }
     fun backFromDetail() { if (atStall) onBack() else if (plan) plan = false else selected = null }
     BackHandler(detail != null && navigating == null) { backFromDetail() }
+    var deadline by rememberSaveable(selected) { mutableStateOf<Long?>(null) }
+    var actualArrival by rememberSaveable(selected) { mutableStateOf<Long?>(null) }
+    var outbound by rememberSaveable(selected) { mutableStateOf<Int?>(null) }
     if (detail != null) {
         val quantity = count(detail)
         val total = detail.price * quantity
         val meters = distance(detail)?.toInt()
         var manualWalk by rememberSaveable(selected) { mutableStateOf("") }
         val walk = meters?.let { walkingMinutes(it) } ?: manualWalk.toIntOrNull()?.takeIf { it in 1..120 }
+        LaunchedEffect(selected) { if (deadline == null) deadline = available?.let { System.currentTimeMillis() + it * 60000L } }
         Page(header = { Header(if (plan) "Your break plan" else "Meal details",
             if (plan) "${detail.name} · ${detail.stall}" else detail.stall, ::backFromDetail) },
             footer = {
-                if (atStall) PrimaryAction("Done", onBack, "finish_break")
-                else if (detail.stall in pins) PrimaryAction("Walking directions", { navigating = detail.stall }, "directions")
+                if (atStall) PrimaryAction("Done", { cancelReturnReminder(context); onBack() }, "finish_break")
+                else if (detail.stall in pins) PrimaryAction("Walking directions", { outbound = walk; navigating = detail.stall }, "directions")
                 if (!plan) OutlinedButton(onClick = { plan = true }, modifier = Modifier.fillMaxWidth().testTag("plan_break")) { Text("Plan my break") }
             }) {
             if (atStall) {
-                ArrivedBreakPlan(detail.name, pesos(total), now, walk)
+                val timestamp = actualArrival ?: System.currentTimeMillis()
+                val local = Calendar.getInstance(TimeZone.getTimeZone("Asia/Manila")).apply { timeInMillis = timestamp }
+                val minute = local.get(Calendar.HOUR_OF_DAY) * 60 + local.get(Calendar.MINUTE)
+                val eatMinutes = returnReminderTime(deadline, outbound)?.let { ((it - timestamp) / 60000L).coerceIn(0L, 15L).toInt() } ?: 15
+                ArrivedBreakPlan(detail.name, pesos(total), minute, outbound, eatMinutes)
+                ReturnReminder(deadline, outbound)
                 return@Page
             }
             if (plan) {
@@ -790,6 +802,7 @@ private fun CollectedMealResults(budget: Long, origin: StallLocation?, available
                 }
 
                 if (walk != null) {
+                    ReturnReminder(deadline, walk)
                     val trip = 2 * walk + 15
                     PlanBanner(
                         when {
@@ -849,11 +862,13 @@ private fun CollectedMealResults(budget: Long, origin: StallLocation?, available
                 }
                 return@Page
             }
-            Text(detail.name, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            FoodIcon(detail.name, detail.stall, Modifier.size(64.dp))
+                        Text(detail.name, fontSize = 24.sp, fontWeight = FontWeight.Bold)
             PriceQuantityCard(detail.price, quantity, budget) { n ->
                 quantities.value = android.os.Bundle(quantities.value).apply { putInt(key(detail), n) }
             }
-            StatusBadge("verified", true)
+            StatusBadge(detail.status, detail.checked)
+            Text(detail.checkedDate?.let { "Price checked · $it" } ?: "Price check date unavailable", color = KanapMuted, fontSize = 13.sp)
             Surface(color = Color.White, shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, KanapBorder)) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     DetailRow("pin", "Location") { Text(if (pins[detail.stall] == canteenEntrance) "Alangilan campus canteen" else pins[detail.stall]?.let { stallPlace(detail.stall) } ?: "Stall pin pending") }
@@ -917,14 +932,15 @@ private fun CollectedMealResults(budget: Long, origin: StallLocation?, available
                             onSelect = { highlighted = key(it) },
                         )
                         Row {
-                            Text(food.name, Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                            FoodIcon(food.name, food.stall, Modifier.size(36.dp))
+                        Text(food.name, Modifier.weight(1f), fontWeight = FontWeight.Bold)
                             Text(pesos(food.price * count(food)), fontWeight = FontWeight.Bold)
                         }
                         Row {
                             Text(food.stall, Modifier.weight(1f), color = KanapMuted, fontSize = 13.sp)
                             Text("${pesos(budget - food.price * count(food))} left", color = KanapGreen, fontSize = 13.sp)
                         }
-                        StatusBadge("verified", true)
+                        StatusBadge(food.status, food.checked)
                         if (food.stall !in pins) Text("Official stall pin pending", color = KanapMuted, fontSize = 12.sp)
                         PrimaryAction("View details", { selected = key(food) }, "map_details")
                     } else {
@@ -953,6 +969,7 @@ private fun CollectedMealResults(budget: Long, origin: StallLocation?, available
             Surface(onClick = { selected = key(food) }, color = Color.White, shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, KanapBorder)) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FoodIcon(food.name, food.stall, Modifier.size(40.dp))
                         Text(if (n == 1) food.name else "${food.name} × $n", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                         Text(pesos(total), fontWeight = FontWeight.Bold)
                     }
@@ -960,16 +977,16 @@ private fun CollectedMealResults(budget: Long, origin: StallLocation?, available
                         Text(distance(food)?.let { "${food.stall} · ~${it.toInt()} m" } ?: food.stall, Modifier.weight(1f), color = KanapMuted, fontSize = 13.sp)
                         Text("${pesos(budget - total)} left", color = KanapGreen, fontSize = 13.sp)
                     }
-                    StatusBadge("verified", true)
+                    StatusBadge(food.status, food.checked)
                     HorizontalDivider(Modifier.padding(vertical = 5.dp))
                     Text(distance(food)?.let { "~${walkingMinutes(it.toInt())} min walk · ${it.toInt()} m" }
-                        ?: if (pins[food.stall] == canteenEntrance) "Alangilan campus canteen" else "Stall pin pending",
+                        ?: if (pins[food.stall] == canteenEntrance) "Alangilan campus canteen" else if (food.stall in pins) "Stall location available" else "Stall pin pending",
                         fontSize = 12.sp, color = KanapMuted)
                 }
             }
         }
     }
-    navigating?.let { stall -> pins[stall]?.let { WalkingNavigationScreen(it, { navigating = null; atStall = true; plan = true }) { navigating = null } } }
+    navigating?.let { stall -> pins[stall]?.let { WalkingNavigationScreen(it, { navigating = null; atStall = true; plan = true }, onDetected = { actualArrival = System.currentTimeMillis() }) { navigating = null } } }
 }
 
 @Composable
@@ -1684,12 +1701,13 @@ private fun stallPlace(name: String): String =
     else name
 
 @Composable
-private fun ArrivedBreakPlan(meal: String, price: String, now: Int, returnWalk: Int?) {
+private fun ArrivedBreakPlan(meal: String, price: String, now: Int, returnWalk: Int?, eatMinutes: Int = 15) {
     val arrival = rememberSaveable { now }
     Text(meal, fontSize = 24.sp, fontWeight = FontWeight.Bold)
     PlanTimeline(buildList {
-        add(PlanStep(arrival, "Order and eat", "About 15 min · $price"))
-        add(PlanStep(arrival + 15, "Walk back", returnWalk?.let { "~$it min (estimate)" } ?: "Allow time to return"))
-        if (returnWalk != null) add(PlanStep(arrival + 15 + returnWalk, "Estimated return", "Back at your starting point"))
+        add(PlanStep(arrival, "Arrived at the stall", meal))
+        if (eatMinutes > 0) add(PlanStep(arrival, "Order and eat", "Allow $eatMinutes min · $price"))
+        add(PlanStep(arrival + eatMinutes, "Walk back", returnWalk?.let { "~$it min (estimate)" } ?: "Allow time to return"))
+        if (returnWalk != null) add(PlanStep(arrival + eatMinutes + returnWalk, "Estimated return", "Back at your starting point"))
     })
 }

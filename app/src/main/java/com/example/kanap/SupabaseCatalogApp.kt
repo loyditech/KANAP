@@ -58,7 +58,7 @@ internal fun SupabaseCatalogApp() {
             }
             Box(Modifier.weight(1f).then(if (settings != null) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier)) {
                 CompositionLocalProvider(LocalCatalog provides CatalogEnvironment(currentCatalog, settings == null, cached,
-                    { reportMealId = it.id })) { KanapApp(collected = settings == null || currentCatalog.isEmpty()) }
+                    { reportMealId = it.id })) { KanapApp(collected = true) }
             }
         }
     }
@@ -70,7 +70,9 @@ internal fun SupabaseCatalogApp() {
 @Composable
 private fun CatalogMessage(loading: Boolean, failed: Boolean, onRetry: () -> Unit) {
     Scaffold { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).padding(24.dp), verticalArrangement = Arrangement.Center) {
+        Column(Modifier.fillMaxSize().padding(padding).padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+            androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.kanap_icon), null, Modifier.size(80.dp))
+            Spacer(Modifier.height(12.dp))
             Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineLarge)
             Spacer(Modifier.height(16.dp))
             Text(stringResource(if (loading) R.string.catalog_loading else R.string.catalog_failed))
