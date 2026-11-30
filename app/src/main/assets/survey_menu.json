@@ -538,5 +538,60 @@
     "stall": "Kū Chí Tea – Rice Bowls",
     "item": "Shanghai Bowl",
     "centavos": 16400
+  },
+  {
+    "stall": "Binondo Siomai",
+    "item": "Tipid Meal (One Rice, Two Big Siomai)",
+    "centavos": 4500
+  },
+  {
+    "stall": "Binondo Siomai",
+    "item": "4 Siomai with One Rice",
+    "centavos": 6500
+  },
+  {
+    "stall": "Binondo Siomai",
+    "item": "Hungarian with Rice",
+    "centavos": 7500
+  },
+  {
+    "stall": "Cananimus",
+    "item": "1 Rice 1 Ulam",
+    "centavos": 5500
+  },
+  {
+    "stall": "Cananimus",
+    "item": "2 Rice 1 Ulam",
+    "centavos": 6000
+  },
+  {
+    "stall": "Cananimus",
+    "item": "2 Ulam 1 Rice",
+    "centavos": 8000
+  },
+  {
+    "stall": "Cananimus",
+    "item": "2 Rice 2 Ulam",
+    "centavos": 9000
+  },
+  {
+    "stall": "Eight O' Nine",
+    "item": "1 Rice 1 Ulam",
+    "centavos": 5500
+  },
+  {
+    "stall": "Eight O' Nine",
+    "item": "2 Rice 1 Ulam",
+    "centavos": 6000
+  },
+  {
+    "stall": "Eight O' Nine",
+    "item": "2 Ulam 1 Rice",
+    "centavos": 8000
+  },
+  {
+    "stall": "Eight O' Nine",
+    "item": "2 Rice 2 Ulam",
+    "centavos": 9000
   }
 ]
