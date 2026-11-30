@@ -4,7 +4,7 @@
     <string name="home_description">Set your budget and break time. We show what fits.</string>
     <string name="budget_label">My budget for one meal</string>
     <string name="budget_accessibility">Budget amount in Philippine pesos</string>
-    <string name="budget_error">Enter an amount greater than zero, with up to 2 decimal places.</string>
+    <string name="budget_error">Enter a meal budget between ₱1 and ₱500.</string>
     <string name="quick_amounts">Quick amount</string>
     <string name="change">Change</string>
     <string name="selected_area">Pilot area · %1$s</string>
@@ -21,7 +21,7 @@
     <string name="map">Map</string>
     <string name="cheapest">Cheapest</string>
     <string name="nearest">Nearest</string>
-    <string name="best_fit">Best use</string>
+    <string name="best_fit">Best fit</string>
     <string name="best_fit_explanation">Meals that make the most of your budget.</string>
     <string name="money_left">%1$s left</string>
     <string name="verified">Verified</string>

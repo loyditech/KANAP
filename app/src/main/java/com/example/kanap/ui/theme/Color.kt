@@ -12,3 +12,7 @@ val KanapGreen = Color(0xFF247140)
 val KanapGreenTint = Color(0xFFE0F5E5)
 val KanapBlue = Color(0xFF2855BF)
 val KanapBlueTint = Color(0xFFE1EBFF)
+val KanapAmber = Color(0xFF92400E)
+val KanapAmberTint = Color(0xFFFEF3C7)
+
+val KanapSubtle = Color(0xFFF2ECE5)

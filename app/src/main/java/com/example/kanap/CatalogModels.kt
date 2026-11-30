@@ -55,7 +55,7 @@ internal fun parseCatalog(raw: String, baseUrl: String): List<MealListing> {
             priceMinor = price, teamChecked = status == "verified", sampleDistances = distances,
             opensAt = opens, closesAt = closes, location = point,
             photoUrl = publicFoodPhotoUrl(baseUrl, row.optString("photo_path").takeUnless { it.isBlank() || it == "null" }),
-            listingType = type, includesDrink = row.getBoolean("includes_drink"), priceStatus = status,
+            listingType = type, includesDrink = row.getBoolean("includes_drink"), priceStatus = status, lastCheckedDate = priceCheckDate(row.optString("last_confirmed_at")),
             stallId = row.getString("stall_id").also { require(it.isNotBlank()) },
         )
     }.also { require(it.map { meal -> meal.id }.distinct().size == it.size) }
@@ -67,3 +67,16 @@ internal enum class ReportKind(val apiValue: String) {
 internal data class MealReport(val mealId: String, val kind: ReportKind, val details: String, val proposedPrice: Long?)
 internal fun validMealReport(kind: ReportKind, details: String, price: String): Boolean =
     details.trim().length in 10..1000 && (kind != ReportKind.PRICE || parseBudget(price) != null)
+
+internal fun priceCheckDate(timestamp: String): String? {
+    val format = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", java.util.Locale.US)
+    format.isLenient = false
+    val date = try {
+        format.parse(timestamp.replace(Regex("""\.\d+(?=Z|[+-])"""), ""))
+    } catch (_: java.text.ParseException) {
+        null
+    } ?: return null
+    return java.text.SimpleDateFormat("MMM d, yyyy", java.util.Locale.US).apply {
+        timeZone = java.util.TimeZone.getTimeZone("Asia/Manila")
+    }.format(date)
+}

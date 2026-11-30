@@ -5,11 +5,14 @@ import kotlin.math.ceil
 import kotlin.math.max
 
 /** Use integer centavos so exact-budget matches remain accurate. */
+
+internal const val MAX_BUDGET_MINOR = 50_000L
+
 internal fun parseBudget(raw: String): Long? {
     val value = raw.trim()
     if (!Regex("[0-9]+(?:\\.[0-9]{1,2})?").matches(value)) return null
     return try {
-        BigDecimal(value).movePointRight(2).longValueExact().takeIf { it > 0 }
+        BigDecimal(value).movePointRight(2).longValueExact().takeIf { it in 1L..MAX_BUDGET_MINOR  }
     } catch (_: ArithmeticException) { null }
 }
 
@@ -38,6 +41,7 @@ internal data class MealListing(
     val includesDrink: Boolean = false,
     val priceStatus: String = if (teamChecked) "verified" else "community_reported",
     val stallId: String = establishment,
+    val lastCheckedDate: String? = null,
 )
 
 /** Demo catalog used when the shared catalog is not configured; stall coordinates are omitted. */
